@@ -47,7 +47,8 @@ final class StoreLegacyThirdPartyFromCatalogApiRequest extends FormRequest
             'third_party.legislation_type' => ['nullable', 'string'],
             'third_party.tax_regime_types' => ['nullable', 'array'],
             'third_party.tax_regime_types.*' => ['string'],
-            // Se acepta por compatibilidad y se ignora: se calcula por el tipo de identificación.
+            // PN o PJ. Si no llega o no es ninguno de los dos, la persona queda sin determinar
+            // y la respuesta lo avisa (AdaptLegacyThirdPartyPayloadService).
             'third_party.taxpayer_type' => ['nullable', 'string'],
             'third_party.vat_responsibility' => ['nullable', 'string'],
             'third_party.first_name' => ['nullable', 'string', 'max:255'],
