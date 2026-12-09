@@ -43,6 +43,7 @@ export {
 export { EMPLOYEES_FORM, createEmployeeState } from './extensions/employees/index.js';
 export {
     checkThirdPartyIdentificationExists,
+    findThirdPartyByIdentification,
     cleanThirdPartyFormSpaces,
     collectThirdPartyRequiredFieldErrors,
     collectThirdPartyFormatFieldErrors,

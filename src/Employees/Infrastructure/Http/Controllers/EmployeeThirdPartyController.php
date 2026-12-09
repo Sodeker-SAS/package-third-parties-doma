@@ -16,6 +16,7 @@ use Sodeker\ThirdParties\Catalog\Application\DTOs\ThirdPartyTypeDTO;
 use Sodeker\ThirdParties\Catalog\Contracts\ListApplicableThirdPartyFormsContract;
 use Sodeker\ThirdParties\Catalog\Contracts\ListThirdPartyTypesForModuleContract;
 use Sodeker\ThirdParties\Catalog\Contracts\ListThirdPartyTypesWithFormsContract;
+use Sodeker\ThirdParties\Catalog\Contracts\ResolveThirdPartyFormsContract;
 use Sodeker\ThirdParties\Employees\Contracts\GetEmployeeExtensionContract;
 use Sodeker\ThirdParties\Employees\Contracts\ListEmployeeOptionsContract;
 use Sodeker\ThirdParties\Employees\Domain\Repositories\EmployeeExtensionRepositoryInterface;
@@ -29,6 +30,8 @@ use Sodeker\ThirdParties\ThirdParties\Application\Handlers\CreateThirdPartyHandl
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\GetThirdPartyAttachmentsByThirdPartyIdHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\UpdateThirdPartyHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\FindThirdPartyByIdService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\FindThirdPartySummaryByIdentificationService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\GetThirdPartyFormStateService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ResolveThirdPartyWebFormRulesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyAddressService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyEmailsLinksService;
@@ -38,9 +41,11 @@ use Sodeker\ThirdParties\ThirdParties\Application\Services\UpdateThirdPartyTypes
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateExistThirdPartyByIdentificationNumberService;
 use Sodeker\ThirdParties\ThirdParties\Contracts\GetThirdPartyEmailsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartyFormCatalogsContract;
+use Sodeker\ThirdParties\ThirdParties\Domain\Gateways\ModulePermissionGatewayInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\SharedCatalogRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\ThirdPartyAddressRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Services\ThirdPartyNameComposer;
+use Sodeker\ThirdParties\ThirdParties\Domain\Services\ThirdPartySharedFieldsPolicy;
 use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\CreationSource;
 
 /**
@@ -50,7 +55,13 @@ use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\CreationSource;
  * piden el formulario `employees` y no se eligen en la pantalla. Sin contratos:
  * los crea solo el módulo Contratos.
  *
- * Las vistas Inertia y la ruta del listado salen de `doma-third-parties.employees`.
+ * Un tercero compartido (sin tipos o con tipos de otros módulos) se ve con lo
+ * que ya tiene como informativo: con el permiso de editar del módulo se
+ * habilita con «Editar»; sin él, solo se completa lo que falta y el servidor
+ * conserva lo guardado. Lo que el módulo no muestra (otros tipos, el perfil
+ * tributario si sus tipos no lo piden, otras extensiones) nunca se descarta.
+ *
+ * Las vistas Inertia y el código de permisos salen de `doma-third-parties.employees`.
  */
 final class EmployeeThirdPartyController extends Controller
 {
@@ -71,6 +82,10 @@ final class EmployeeThirdPartyController extends Controller
         private SharedCatalogRepositoryInterface $sharedCatalogs,
         private ThirdPartyNameComposer $names,
         private ResolveThirdPartyWebFormRulesService $rules,
+        private ResolveThirdPartyFormsContract $resolveForms,
+        private GetThirdPartyFormStateService $formState,
+        private ThirdPartySharedFieldsPolicy $sharedFields,
+        private ModulePermissionGatewayInterface $permissions,
     ) {}
 
     public function create(): Response
@@ -143,6 +158,7 @@ final class EmployeeThirdPartyController extends Controller
         $thirdParty = $find->execute($thirdPartyId)?->toArray() ?? [];
         $thirdParty['addressData'] = $this->addresses->findPayload($thirdPartyId);
         $employee = $this->employees->execute($thirdPartyId);
+        $access = $this->sharedAccess((array) $this->formState->execute($thirdPartyId), $employee !== null);
 
         return Inertia::render($this->view('edit'), $this->formProps() + [
             'thirdParty' => $thirdParty,
@@ -152,6 +168,9 @@ final class EmployeeThirdPartyController extends Controller
             'extensions' => $employee ? [self::MODULE => $employee->toFormState()] : [],
             'canEditIdentificationData' => $editPolicy->canEditIdentification($thirdPartyId),
             'employeeUuid' => $employee?->uuid,
+            // Lo que el tercero ya tiene y es de otros módulos: informativo.
+            'lockedFields' => $access['locked'],
+            'canUnlockFields' => $access['canUnlock'],
         ]);
     }
 
@@ -166,11 +185,17 @@ final class EmployeeThirdPartyController extends Controller
     ): JsonResponse {
         $thirdPartyId = $this->resolveThirdPartyId($uuid, $find);
         $current = $find->execute($thirdPartyId);
+        $saved = (array) $this->formState->execute($thirdPartyId);
+        $access = $this->sharedAccess($saved, $this->employees->execute($thirdPartyId) !== null);
+        $keep = $this->keepCurrentGroups($access);
+        $request->merge($this->sharedFields->keepCurrent($this->withTaxProfile($request->all(), $saved), $saved, $keep));
+        $keepEmails = in_array('emails', $keep, true);
+        $keepAddress = in_array('address', $keep, true);
         $actorUuid = (string) $request->user()->uuid;
         $typeIds = $this->moduleTypeIds($request);
         $name = $this->composeName($request);
 
-        $dto = DB::connection((string) config('doma-third-parties.connections.tenant', 'tenant'))->transaction(function () use ($request, $handler, $typesLinks, $emailsLinks, $address, $actorUuid, $typeIds, $name, $current, $thirdPartyId) {
+        $dto = DB::connection((string) config('doma-third-parties.connections.tenant', 'tenant'))->transaction(function () use ($request, $handler, $typesLinks, $emailsLinks, $address, $actorUuid, $typeIds, $name, $current, $thirdPartyId, $keepEmails, $keepAddress) {
             $dto = $handler->handle(new UpdateThirdPartyCommand(
                 uuid: (string) $current->uuid,
                 identificationTypeId: $this->int($request->input('identificationTypeId')),
@@ -205,8 +230,13 @@ final class EmployeeThirdPartyController extends Controller
             ));
             // Solo cambian los tipos del módulo: los demás tipos del tercero se conservan.
             $typesLinks->execute($thirdPartyId, array_values(array_unique([...$this->otherTypeIds($current?->thirdPartyTypesId ?? []), ...$typeIds])));
-            $emailsLinks->execute($thirdPartyId, (array) $request->input('emails', []), $actorUuid);
-            $address->execute($thirdPartyId, $request->input('addressData'), $this->int($request->input('cityId')), $actorUuid);
+            // Correos y dirección que ya tenía y que el usuario no puede cambiar: no se tocan.
+            if (! $keepEmails) {
+                $emailsLinks->execute($thirdPartyId, (array) $request->input('emails', []), $actorUuid);
+            }
+            if (! $keepAddress) {
+                $address->execute($thirdPartyId, $request->input('addressData'), $this->int($request->input('cityId')), $actorUuid);
+            }
 
             return $dto;
         });
@@ -230,13 +260,85 @@ final class EmployeeThirdPartyController extends Controller
         ]);
     }
 
-    /** ¿Ya existe la identificación? Recibe `[número, id?]` como el formulario del tercero. */
-    public function validateIdentification(Request $request, ValidateExistThirdPartyByIdentificationNumberService $validate): JsonResponse
+    /**
+     * ¿Ya existe la identificación? Recibe `[número, id?]` como el formulario del
+     * tercero. Si existe, devuelve el tercero resumido para ofrecer usarlo, con
+     * `inModule` cuando ya es colaborador.
+     */
+    public function validateIdentification(Request $request, ValidateExistThirdPartyByIdentificationNumberService $validate, FindThirdPartySummaryByIdentificationService $summaries): JsonResponse
     {
-        $number = $request->input('identificationNumber', $request->input('0'));
+        $number = (string) $request->input('identificationNumber', $request->input('0'));
         $id = $request->input('id', $request->input('1'));
+        $id = $id ? (int) $id : null;
 
-        return response()->json(['exists' => $validate->execute([(string) $number, $id ? (int) $id : null])]);
+        $exists = $validate->execute([$number, $id]);
+        $summary = $exists ? $summaries->execute($number, $id) : null;
+        if ($summary !== null) {
+            $employee = $this->employees->execute($summary['id']);
+            $summary += ['inModule' => $employee !== null, 'employeeUuid' => $employee?->uuid];
+        }
+
+        return response()->json(['exists' => $exists, 'thirdParty' => $summary]);
+    }
+
+    /**
+     * Qué ve bloqueado el usuario y qué conserva el servidor. Restringido: el
+     * tercero es compartido, o el usuario no tiene el permiso de editar (entra
+     * por «completar» con el de crear). Con el permiso de editar se puede
+     * habilitar lo bloqueado; sin él, un colaborador que ya existe no se toca.
+     *
+     * @param  array<string, mixed>  $saved
+     * @return array{locked: list<string>, canUnlock: bool, enforced: list<string>}
+     */
+    private function sharedAccess(array $saved, bool $inModule): array
+    {
+        $canEdit = $this->permissions->can($this->permissionModule(), 'edit');
+        abort_if($inModule && ! $canEdit, 403);
+
+        $shared = $this->sharedFields->isShared((array) ($saved['thirdPartyTypesId'] ?? []), $this->moduleTypes->execute(self::MODULE));
+        $restricted = $shared || ! $canEdit;
+        $locked = $restricted ? $this->sharedFields->filledGroups($saved) : [];
+
+        return ['locked' => $locked, 'canUnlock' => $restricted && $canEdit, 'enforced' => $canEdit ? [] : $locked];
+    }
+
+    /**
+     * Grupos que se guardan tal como estaban: los bloqueados que el usuario no
+     * puede habilitar y el perfil tributario si los tipos del módulo no lo piden
+     * (no se ve, así que no se descarta).
+     *
+     * @param  array{enforced: list<string>}  $access
+     * @return list<string>
+     */
+    private function keepCurrentGroups(array $access): array
+    {
+        $outOfScope = $this->resolveForms->forTypes($this->moduleTypes->execute(self::MODULE))->hasForm('taxProfile')
+            ? []
+            : ThirdPartySharedFieldsPolicy::TAX_GROUPS;
+
+        return array_values(array_unique([...$access['enforced'], ...$outOfScope]));
+    }
+
+    /**
+     * Sin bloque `taxProfile` en la entrada se parte del perfil guardado, para
+     * que lo que no llegó no se lea como vacío.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $saved
+     * @return array<string, mixed>
+     */
+    private function withTaxProfile(array $input, array $saved): array
+    {
+        if (! is_array($input['taxProfile'] ?? null)) {
+            $input['taxProfile'] = $saved['taxProfile'] ?? null;
+        }
+
+        return $input;
+    }
+
+    private function permissionModule(): string
+    {
+        return (string) config('doma-third-parties.employees.permission_module', 'employees');
     }
 
     /** @return array<string, mixed> */
@@ -339,7 +441,8 @@ final class EmployeeThirdPartyController extends Controller
     {
         $status = $request->input('status', '1');
 
-        return in_array($status, [true, 1, '1', 'true'], true) ? '1' : '0';
+        // Incompleto ('2') se guarda activo: al guardarlo se completó.
+        return in_array($status, [true, 1, '1', 'true', 2, '2'], true) ? '1' : '0';
     }
 
     private function int(mixed $value): ?int

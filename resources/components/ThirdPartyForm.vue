@@ -124,7 +124,7 @@
             ThirdPartyFormHeader,
             ThirdPartyTypesPicker,
         },
-        emits: ['update:modelValue', 'update:attachments', 'clear-error', 'extensions-change'],
+        emits: ['update:modelValue', 'update:attachments', 'clear-error', 'extensions-change', 'existing-action'],
         props: {
             modelValue: { type: Object, required: true },
             thirdPartyTypes: { type: Array, required: true },
@@ -199,10 +199,26 @@
             extensionUrls: { type: Object, default: () => ({}) },
             /** Datos guardados de cada extensión por código, para crear su estado al abrir la pestaña. */
             extensionStates: { type: Object, default: () => ({}) },
+            /**
+             * Tercero compartido en un módulo extensión: grupos de campos que ya
+             * tienen dato (`ThirdPartySharedFieldsPolicy`), informativos.
+             */
+            lockedFields: { type: Array, default: () => [] },
+            /** Con el permiso de editar del módulo, «Editar» habilita los bloqueados. */
+            canUnlockFields: { type: Boolean, default: false },
+            /**
+             * Tercero que ya tiene la identificación digitada (`{ searchName, types, … }`):
+             * se muestra con las acciones que la página ofrece (`existingActions`).
+             */
+            existingThirdParty: { type: Object, default: null },
+            /** Acciones sobre el tercero existente: `[{ key, label, icon? }]`. Se emite `existing-action` con la clave. */
+            existingActions: { type: Array, default: () => [] },
         },
         data() {
             return {
                 activeTab: BASIC_TAB,
+                /** El usuario pidió editar lo que el tercero compartido ya tiene. */
+                fieldsUnlocked: false,
                 taxTab: TAX_TAB,
                 /** Sección abierta en cada pestaña: `{ pestaña: sección }`. */
                 activeSections: {},
@@ -398,6 +414,18 @@
              */
             fieldsLocked() {
                 return this.formLocked;
+            },
+            /** Grupos informativos de un tercero compartido; vacío si se habilitó «Editar». */
+            lockedGroups() {
+                return this.fieldsUnlocked ? new Set() : new Set(this.lockedFields);
+            },
+            hasLockedGroups() {
+                return this.lockedGroups.size > 0;
+            },
+            /** Tipos del tercero existente; sin tipos es un tercero base. */
+            existingTypesLabel() {
+                const types = this.existingThirdParty?.types ?? [];
+                return types.length ? types.join(', ') : 'Tercero base';
             },
             /**
              * Sin tipo de identificación no hay de dónde derivar el nombre:
@@ -715,8 +743,12 @@
                     this.showCities = true;
                 });
             },
-            isControlDisabled(localDisabled = false) {
-                return this.fieldsLocked || localDisabled;
+            isControlDisabled(localDisabled = false, group = null) {
+                return this.fieldsLocked || localDisabled || (group !== null && this.isLocked(group));
+            },
+            /** El grupo de campos ya tiene dato en un tercero compartido y no se habilitó. */
+            isLocked(group) {
+                return this.lockedGroups.has(group);
             },
             /** Misma detección que AddressModal: el payload guardado no trae `address_mode`. */
             isStructuredAddressData(addressData) {
@@ -781,6 +813,16 @@
                 </div>
             </template>
         </ThirdPartyFormHeader>
+        <!-- Tercero compartido en un módulo extensión: lo que ya tiene es informativo -->
+        <div v-if="hasLockedGroups" class="alert alert-info d-flex align-items-center justify-content-between gap-2 mb-0" :class="{ 'rounded-0 border-start-0 border-end-0': isTabs }" role="status">
+            <span>
+                <i class="ri-information-line me-1"></i>
+                {{ canUnlockFields ? 'Tercero compartido: los datos registrados son informativos.' : 'Tercero compartido: solo se completan los datos faltantes.' }}
+            </span>
+            <button v-if="canUnlockFields" type="button" class="btn btn-sm btn-primary flex-shrink-0" :disabled="formLocked" @click="fieldsUnlocked = true">
+                <i class="ri-pencil-line me-1"></i>Editar
+            </button>
+        </div>
         <div v-if="isTabs" class="card-header border-top">
             <TabNav v-model="activeTab" :tabs="tabItems" />
         </div>
@@ -826,7 +868,7 @@
                             value-field="id"
                             text-field="description"
                             placeholder="Seleccione..."
-                            :disabled="isControlDisabled(!canEditIdentificationData)"
+                            :disabled="isControlDisabled(!canEditIdentificationData, 'identificationTypeId')"
                             :show-validation-error="!!errors.identificationTypeId"
                             @change="clearError('identificationTypeId')"
                         />
@@ -841,10 +883,28 @@
                             :class="{ 'form-control--validation-error': identificationNumberExists || errors.identificationNumber }"
                             :maxlength="identificationNumberMaxLength"
                             placeholder="Ingrese Número Identificación"
-                            :disabled="isControlDisabled(!canEditIdentificationData)"
+                            :disabled="isControlDisabled(!canEditIdentificationData, 'identificationNumber')"
                             @input="onIdentificationNumberInput"
                         >
-                        <span v-if="identificationNumberExists" class="text-danger" style="font-size: .875em;">Ya existe la identificación en el sistema!</span>
+                        <span v-if="identificationNumberExists && !existingThirdParty" class="text-danger" style="font-size: .875em;">Ya existe la identificación en el sistema!</span>
+                        <!-- Tercero que ya tiene la identificación: la página ofrece usarlo o ir a él -->
+                        <div v-if="existingThirdParty" class="border rounded bg-light p-2 mt-2" role="status">
+                            <div class="text-danger small mb-1">Tercero existente</div>
+                            <div class="fw-semibold">{{ existingThirdParty.searchName }}</div>
+                            <div class="text-muted small">{{ existingTypesLabel }}</div>
+                            <div v-if="existingActions.length" class="d-flex flex-wrap gap-2 mt-2">
+                                <button
+                                    v-for="action in existingActions"
+                                    :key="action.key"
+                                    type="button"
+                                    class="btn btn-sm btn-soft-primary"
+                                    :disabled="formLocked"
+                                    @click="$emit('existing-action', action.key)"
+                                >
+                                    <i v-if="action.icon" :class="[action.icon, 'me-1']"></i>{{ action.label }}
+                                </button>
+                            </div>
+                        </div>
                         <span v-if="!canEditIdentificationData" class="text-danger mb-2 mt-1" style="font-size: .875em;">Tiene cartera/comprobantes asociados.</span>
                     </div>
                     <!-- Dígito Verificación -->
@@ -856,7 +916,7 @@
                             id="dv"
                             maxlength="1"
                             placeholder="Ingrese Digito Verificación"
-                            :disabled="isControlDisabled(!canEditIdentificationData)"
+                            :disabled="isControlDisabled(!canEditIdentificationData, 'identificationNumber')"
                             :class="{ 'form-control--validation-error': errors.dv }"
                             @input="form.dv = (form.dv || '').replace(/[^0-9]/g, ''); clearError('dv')"
                         >
@@ -867,7 +927,7 @@
                         <Select2
                             v-model="form.issuanceCityId"
                             :options="cities"
-                            :disabled="isControlDisabled(!shouldRequireIssuanceCity)"
+                            :disabled="isControlDisabled(!shouldRequireIssuanceCity, 'issuanceCityId')"
                             value-field="id"
                             text-field="description"
                             placeholder="Seleccione..."
@@ -881,19 +941,19 @@
                     <template v-if="showNaturalPersonNameFields">
                         <div class="col-3" data-form-error-anchor="firstName">
                             <label for="firstName" class="form-label">Primer Nombre<span class="text-danger ms-1">*</span></label>
-                            <input v-model="form.firstName" type="text" class="form-control" id="firstName" maxlength="150" placeholder="Ingrese Primer Nombre" :disabled="fieldsLocked" :class="{ 'form-control--validation-error': errors.firstName }" @input="clearError('firstName')">
+                            <input v-model="form.firstName" type="text" class="form-control" id="firstName" maxlength="150" placeholder="Ingrese Primer Nombre" :disabled="isControlDisabled(false, 'firstName')" :class="{ 'form-control--validation-error': errors.firstName }" @input="clearError('firstName')">
                         </div>
                         <div class="col-3">
                             <label for="otherName" class="form-label">Otros Nombres</label>
-                            <input v-model="form.otherName" type="text" class="form-control" id="otherName" maxlength="150" placeholder="Ingrese Otros Nombres" :disabled="fieldsLocked">
+                            <input v-model="form.otherName" type="text" class="form-control" id="otherName" maxlength="150" placeholder="Ingrese Otros Nombres" :disabled="isControlDisabled(false, 'otherName')">
                         </div>
                         <div class="col-3" data-form-error-anchor="firstLastName">
                             <label for="firstLastName" class="form-label">Primer Apellido<span class="text-danger ms-1">*</span></label>
-                            <input v-model="form.firstLastName" type="text" class="form-control" id="firstLastName" maxlength="150" placeholder="Ingrese Primer Apellido" :disabled="fieldsLocked" :class="{ 'form-control--validation-error': errors.firstLastName }" @input="clearError('firstLastName')">
+                            <input v-model="form.firstLastName" type="text" class="form-control" id="firstLastName" maxlength="150" placeholder="Ingrese Primer Apellido" :disabled="isControlDisabled(false, 'firstLastName')" :class="{ 'form-control--validation-error': errors.firstLastName }" @input="clearError('firstLastName')">
                         </div>
                         <div class="col-3">
                             <label for="secondLastName" class="form-label">Segundo Apellido</label>
-                            <input v-model="form.secondLastName" type="text" class="form-control" id="secondLastName" maxlength="150" placeholder="Ingrese Segundo Apellido" :disabled="fieldsLocked">
+                            <input v-model="form.secondLastName" type="text" class="form-control" id="secondLastName" maxlength="150" placeholder="Ingrese Segundo Apellido" :disabled="isControlDisabled(false, 'secondLastName')">
                         </div>
                         <div class="col-12 mt-2">
                             <label class="form-label text-muted">
@@ -909,7 +969,7 @@
                     <template v-else-if="showLegalPersonCompanyField">
                         <div class="col-12 mb-2" data-form-error-anchor="companyName">
                             <label for="companyName" class="form-label">Razón Social<span class="text-danger ms-1">*</span></label>
-                            <input v-model="form.companyName" type="text" class="form-control" id="companyName" maxlength="150" placeholder="Ingrese Razón Social" :disabled="fieldsLocked" :class="{ 'form-control--validation-error': errors.companyName }" @input="clearError('companyName')">
+                            <input v-model="form.companyName" type="text" class="form-control" id="companyName" maxlength="150" placeholder="Ingrese Razón Social" :disabled="isControlDisabled(false, 'companyName')" :class="{ 'form-control--validation-error': errors.companyName }" @input="clearError('companyName')">
                         </div>
                     </template>
                     <!--
@@ -925,7 +985,7 @@
                                 id="fullName"
                                 maxlength="255"
                                 placeholder="Ingrese Nombre"
-                                :disabled="fieldsLocked"
+                                :disabled="isControlDisabled(false, 'fullName')"
                                 :class="{ 'form-control--validation-error': errors.fullName }"
                                 @input="clearError('fullName')"
                             >
@@ -939,7 +999,7 @@
                 <div v-if="showStatus && isTabs" class="d-flex align-items-center mt-3 pt-3 border-top border-top-dashed">
                     <label class="form-check-label me-3" for="customSwitchsizesm">Estado</label>
                     <div class="form-check form-switch form-switch-md" dir="ltr">
-                        <input v-model="form.status" type="checkbox" class="form-check-input" id="customSwitchsizesm" :disabled="fieldsLocked">
+                        <input v-model="form.status" type="checkbox" class="form-check-input" id="customSwitchsizesm" :disabled="isControlDisabled(false, 'status')">
                     </div>
                 </div>
             </div>
@@ -961,7 +1021,7 @@
                             value-field="id"
                             text-field="description"
                             placeholder="Seleccione..."
-                            :disabled="isControlDisabled(locationLockedByAddress)"
+                            :disabled="isControlDisabled(locationLockedByAddress, 'countryId')"
                             :show-validation-error="!!errors.countryId"
                             @change="clearError('countryId'); clearError('regionId'); clearError('cityId')"
                         />
@@ -972,7 +1032,7 @@
                         <Select2
                             v-model="form.regionId"
                             :options="regions"
-                            :disabled="isControlDisabled(selectDisabled || locationLockedByAddress)"
+                            :disabled="isControlDisabled(selectDisabled || locationLockedByAddress, 'regionId')"
                             value-field="id"
                             text-field="description"
                             placeholder="Seleccione..."
@@ -986,7 +1046,7 @@
                         <Select2
                             v-model="form.cityId"
                             :options="filteredCities"
-                            :disabled="isControlDisabled(selectDisabled || locationLockedByAddress)"
+                            :disabled="isControlDisabled(selectDisabled || locationLockedByAddress, 'cityId')"
                             value-field="id"
                             text-field="description"
                             placeholder="Seleccione..."
@@ -1007,7 +1067,7 @@
                         :initial-value="addressInitialValue"
                         :preset-city-id="form.cityId"
                         :required="requirements.address"
-                        :disabled="fieldsLocked"
+                        :disabled="isControlDisabled(false, 'address')"
                         :show-validation-error="!!errors.address"
                         @update:address="onAddressUpdate"
                         @input="clearError('address')"
@@ -1030,7 +1090,7 @@
                             v-model:selectedCode="form.phoneCode"
                             v-model="form.phoneNumber"
                             :invalid="!!errors.phoneNumber"
-                            :disabled="fieldsLocked"
+                            :disabled="isControlDisabled(false, 'phoneNumber')"
                             @update:modelValue="clearError('phoneNumber')"
                         />
                     </div>
@@ -1040,12 +1100,12 @@
                             :url="dialingCodesUrl"
                             v-model:selectedCode="form.contactPhoneCode"
                             v-model="form.contactPhoneNumber"
-                            :disabled="fieldsLocked"
+                            :disabled="isControlDisabled(false, 'contactPhoneNumber')"
                         />
                     </div>
                 </div>
                 <!-- Campos de contacto propios del padre (p. ej. página web y correos de Empresa). -->
-                <slot name="contact" />
+                <slot name="contact" :emails-locked="isControlDisabled(false, 'emails')" />
             </div>
         </div>
         <!-- Perfil Tributario: en `tabs` una sección por vez; en `sheet` (Empresa), todas en filas -->
@@ -1064,7 +1124,7 @@
                         :options="taxOptions"
                         :requirements="requirements"
                         :errors="errors"
-                        :disabled="fieldsLocked"
+                        :disabled="isControlDisabled(false, 'taxRut')"
                         @clear-error="clearError"
                     />
                     <TaxResponsibilitiesSection
@@ -1074,7 +1134,7 @@
                         :options="taxOptions"
                         :requirements="requirements"
                         :errors="errors"
-                        :disabled="fieldsLocked"
+                        :disabled="isControlDisabled(false, 'taxResponsibilities')"
                         @clear-error="clearError"
                     />
                     <TaxActivitiesSection
@@ -1083,7 +1143,7 @@
                         :options="taxOptions"
                         :search-url="ciiuSearchUrl"
                         :errors="errors"
-                        :disabled="fieldsLocked"
+                        :disabled="isControlDisabled(false, 'taxActivities')"
                     />
                     <TaxAdvancedSection
                         v-else-if="section.key === 'advanced'"
@@ -1091,7 +1151,7 @@
                         :options="taxOptions"
                         :countries="countries"
                         :readonly="!canEditAdvancedTaxProfile"
-                        :disabled="fieldsLocked"
+                        :disabled="isControlDisabled(false, 'taxAdvanced')"
                     />
                     <MunicipalIcaSection
                         v-else-if="section.key === 'ica'"
@@ -1099,7 +1159,7 @@
                         :cities="cities"
                         :options="taxOptions"
                         :readonly="!canEditAdvancedTaxProfile"
-                        :disabled="fieldsLocked"
+                        :disabled="isControlDisabled(false, 'municipalProfiles')"
                     />
                 </div>
             </div>
@@ -1109,7 +1169,7 @@
             <div class="col-12 d-flex align-items-center">
                 <label class="form-check-label me-3" for="customSwitchsizesm">Estado</label>
                 <div class="form-check form-switch form-switch-md" dir="ltr">
-                    <input v-model="form.status" type="checkbox" class="form-check-input" id="customSwitchsizesm" :disabled="fieldsLocked">
+                    <input v-model="form.status" type="checkbox" class="form-check-input" id="customSwitchsizesm" :disabled="isControlDisabled(false, 'status')">
                 </div>
             </div>
         </div>

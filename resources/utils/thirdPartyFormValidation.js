@@ -79,6 +79,27 @@ export async function checkThirdPartyIdentificationExists(identificationNumber, 
     }
 }
 
+/**
+ * Igual que `checkThirdPartyIdentificationExists`, pero devuelve también el
+ * tercero que ya tiene la identificación (`{ uuid, searchName, types, … }`),
+ * para ofrecer usarlo o ir a él. Sin respuesta, `{ exists: false, thirdParty: null }`.
+ */
+export async function findThirdPartyByIdentification(identificationNumber, thirdPartyId, url = '/third-parties/validate-identification-number') {
+    if (!identificationNumber || String(identificationNumber).trim() === '') {
+        return { exists: false, thirdParty: null };
+    }
+    try {
+        const response = await fetchPetition(url, {
+            method: 'POST',
+            body: [identificationNumber, thirdPartyId ?? null],
+        });
+        return { exists: !!response.data?.exists, thirdParty: response.data?.thirdParty ?? null };
+    } catch (error) {
+        console.error('Error validando número de identificación:', error);
+        return { exists: false, thirdParty: null };
+    }
+}
+
 /** Limpia espacios en campos del tercero antes de validar/guardar. */
 export function cleanThirdPartyFormSpaces(form) {
     const fieldsToClean = ['identificationNumber', 'dv', 'phoneNumber', 'contactPhoneNumber'];
