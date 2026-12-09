@@ -1,0 +1,39 @@
+{
+    "name": "sodeker/third-parties-doma",
+    "description": "Terceros de DOMA: núcleo, perfil tributario y extensiones por app. Frontend y backend compartidos por Suite y las aplicaciones hijas.",
+    "type": "library",
+    "license": "proprietary",
+    "keywords": ["sodeker", "doma", "laravel", "vue", "terceros"],
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "^12.0"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.13",
+        "orchestra/testbench": "^10.0",
+        "pestphp/pest": "^3.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Sodeker\\ThirdParties\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Sodeker\\ThirdParties\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Sodeker\\ThirdParties\\DomaThirdPartiesServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        },
+        "sort-packages": true
+    }
+}

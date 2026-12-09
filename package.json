@@ -1,0 +1,15 @@
+{
+    "name": "@sodeker/third-parties-doma",
+    "private": true,
+    "type": "module",
+    "description": "Fuente Vue del paquete Composer sodeker/third-parties-doma. No se publica en npm ni tiene build propio: lo compila el Vite de cada aplicación.",
+    "peerDependencies": {
+        "@vue-leaflet/vue-leaflet": "^0.10",
+        "bootstrap": "^5.3",
+        "flatpickr": "^4.6",
+        "leaflet": "^1.9",
+        "sweetalert2": "^11",
+        "vue": "^3.4",
+        "vue-flatpickr-component": "^12"
+    }
+}

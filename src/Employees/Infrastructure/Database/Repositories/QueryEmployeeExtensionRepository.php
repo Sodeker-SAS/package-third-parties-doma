@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Sodeker\ThirdParties\Employees\Infrastructure\Database\Repositories;
+
+use Illuminate\Support\Facades\DB;
+use Sodeker\ThirdParties\Employees\Domain\Entities\EmployeeExtension;
+use Sodeker\ThirdParties\Employees\Domain\Entities\FamilyMember;
+use Sodeker\ThirdParties\Employees\Domain\Repositories\EmployeeExtensionRepositoryInterface;
+use Sodeker\ThirdParties\Employees\Domain\ValueObjects\EmployeeData;
+use Sodeker\ThirdParties\Employees\Domain\ValueObjects\Kinship;
+
+/**
+ * `irs_employees` e `irs_employees_family_members`. `created_by` y `updated_by`
+ * de estas tablas son enteros (id del usuario), no el uuid: se respeta la tabla.
+ */
+final class QueryEmployeeExtensionRepository implements EmployeeExtensionRepositoryInterface
+{
+    private const EMPLOYEES = 'irs_employees';
+
+    private const FAMILY = 'irs_employees_family_members';
+
+    /** Campo del dominio → columna. */
+    private const COLUMNS = [
+        'birthDate' => 'birth_date',
+        'genderId' => 'gender_id',
+        'bloodTypeId' => 'blood_type_id',
+        'payrollEmail' => 'corporate_email',
+        'costCenterCode' => 'cost_center_code',
+        'bankId' => 'bank_id',
+        'accountTypeId' => 'account_type_id',
+        'accountNumber' => 'account_number',
+        'epsId' => 'eps_id',
+        'affiliationDateEps' => 'affiliation_date_eps',
+        'arlId' => 'arl_id',
+        'affiliationDateArl' => 'affiliation_date_arl',
+        'levelArl' => 'level_arl',
+        'afpId' => 'afp_id',
+        'affiliationDateAfp' => 'affiliation_date_afp',
+        'ccfId' => 'ccf_id',
+        'affiliationDateCcf' => 'affiliation_date_ccf',
+        'layoffId' => 'layoff_id',
+        'affiliationDateLayoff' => 'affiliation_date_layoff',
+        'contributingTypeId' => 'health_insurance_type_id',
+        'contributingSubTypeId' => 'health_insurance_subtype_id',
+        'pants' => 'pants',
+        'shirts' => 'shirts',
+        'shoes' => 'shoes',
+        'sizesDate' => 'sizes_date',
+    ];
+
+    public function __construct(private string $connection) {}
+
+    public function findByThirdPartyId(int $thirdPartyId): ?EmployeeExtension
+    {
+        $row = DB::connection($this->connection)->table(self::EMPLOYEES)
+            ->where('third_party_id', $thirdPartyId)
+            ->whereNull('deleted_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($row === null) {
+            return null;
+        }
+
+        $data = [];
+        foreach (self::COLUMNS as $field => $column) {
+            $data[$field] = $row->{$column};
+        }
+
+        return new EmployeeExtension((int) $row->id, (string) $row->uuid, (int) $row->third_party_id, EmployeeData::fromArray($data), (string) $row->status);
+    }
+
+    public function thirdPartyIdByEmployeeUuid(string $employeeUuid): ?int
+    {
+        $id = DB::connection($this->connection)->table(self::EMPLOYEES)->where('uuid', $employeeUuid)->whereNull('deleted_at')->value('third_party_id');
+
+        return $id !== null ? (int) $id : null;
+    }
+
+    public function save(EmployeeExtension $employee, ?int $actorUserId): EmployeeExtension
+    {
+        $values = [];
+        foreach (self::COLUMNS as $field => $column) {
+            $values[$column] = $employee->data()->valueOf($field);
+        }
+        $values['third_party_id'] = $employee->thirdPartyId;
+        $values['status'] = $employee->status();
+
+        $db = DB::connection($this->connection);
+        $now = now();
+        if ($employee->id !== null) {
+            $db->table(self::EMPLOYEES)->where('id', $employee->id)->update($values + ['updated_by' => $actorUserId, 'updated_at' => $now]);
+
+            return $employee;
+        }
+
+        $id = $db->table(self::EMPLOYEES)->insertGetId($values + [
+            'uuid' => $employee->uuid,
+            'created_by' => $actorUserId,
+            'updated_by' => $actorUserId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        return new EmployeeExtension((int) $id, $employee->uuid, $employee->thirdPartyId, $employee->data(), $employee->status());
+    }
+
+    public function familyMembers(int $employeeId): array
+    {
+        return DB::connection($this->connection)->table(self::FAMILY)
+            ->where('employee_id', $employeeId)
+            ->whereNull('deleted_at')
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (object $row): FamilyMember => new FamilyMember(
+                (int) $row->id,
+                (string) $row->uuid,
+                (int) $row->employee_id,
+                (string) $row->identification,
+                (string) $row->full_name,
+                Kinship::tryFrom((string) $row->kinship) ?? Kinship::Otro,
+                $row->gender_id !== null ? (int) $row->gender_id : null,
+                $row->phone,
+                $row->birth_date ? substr((string) $row->birth_date, 0, 10) : null,
+                (bool) $row->is_eps_beneficiary,
+                (bool) $row->is_ccf_beneficiary,
+            ))
+            ->all();
+    }
+
+    public function saveFamilyMember(FamilyMember $member): void
+    {
+        $data = $member->toArray();
+        $values = [
+            'employee_id' => $member->employeeId,
+            'identification' => $data['identification'],
+            'full_name' => $data['fullName'],
+            'kinship' => $data['kinship'],
+            'gender_id' => $data['genderId'],
+            'phone' => $data['phone'],
+            'birth_date' => $data['birthDate'],
+            'is_eps_beneficiary' => $data['isEpsBeneficiary'],
+            'is_ccf_beneficiary' => $data['isCcfBeneficiary'],
+            'updated_at' => now(),
+        ];
+        $db = DB::connection($this->connection);
+        if ($db->table(self::FAMILY)->where('uuid', $member->uuid)->exists()) {
+            $db->table(self::FAMILY)->where('uuid', $member->uuid)->update($values);
+
+            return;
+        }
+        $db->table(self::FAMILY)->insert($values + ['uuid' => $member->uuid, 'created_at' => now()]);
+    }
+
+    public function deleteFamilyMember(string $uuid): void
+    {
+        DB::connection($this->connection)->table(self::FAMILY)->where('uuid', $uuid)->whereNull('deleted_at')->update(['deleted_at' => now()]);
+    }
+}

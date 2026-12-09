@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+// Es el contrato que describe qué operaciones de persistencia necesita el dominio sobre los ThirdPartyTypesLink.
+
+namespace Sodeker\ThirdParties\ThirdParties\Domain\Repositories;
+
+use Sodeker\ThirdParties\ThirdParties\Domain\Entities\ThirdPartyTypesLink;
+
+interface ThirdPartyTypesLinksRepositoryInterface // Es el contrato que describe qué operaciones de persistencia necesita el dominio sobre los ThirdPartyTypesLinks.
+{
+    public function save(ThirdPartyTypesLink $thirdPartyTypesLink): ThirdPartyTypesLink; // Persiste la entidad create.
+
+    public function update(array $payload): void; // Actualiza la entidad (update) pasando un array con thirdPartyId, thirdPartyTypesId y actorId.
+}

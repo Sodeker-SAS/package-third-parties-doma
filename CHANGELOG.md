@@ -1,0 +1,78 @@
+# Changelog
+
+Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://semver.org/lang/es/):
+mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
+número del medio.
+
+## [0.0.1] - 2026-12-09
+
+Primera versión: terceros de DOMA-183 (formulario, ficha, perfil tributario, tipos con
+formularios y terceros por lotes), frontend y backend. **Acción en la app:** instalarlo
+(`composer require sodeker/third-parties-doma:^0.0`, ver "Publicar una versión" en el README),
+cambiar el import de `ThirdPartyForm`, pasar
+las secciones propias de la página (adjuntos, correos) a `extra-sections` y al slot `contact`,
+pasar los formularios de extensión en `extension-tabs`, usar `ThirdPartyDetail` en la ficha y
+agregar `flatpickr` y `vue-flatpickr-component` si la app no los tiene.
+
+### Agregado
+
+- Estructura del paquete: `composer.json`, plugin de Vite (`vite.js`) con el alias
+  `@doma-third-parties` y el modo local para probar sin publicar, igual que
+  `package-doma-frontend` y `package-vue-tables`.
+- `ThirdPartyForm`: el formulario que usan Terceros (crear y editar) y Empresa en Suite, con la
+  misma API (props, `v-model`, `clear-error`, slot `contact` y variante `sheet`).
+- `ThirdPartyForm` en pestañas (variante `tabs`, por defecto): arriba, Información Básica y una
+  pestaña por formulario de extensión de cada tipo de tercero (`extension-tabs`), que aparece al
+  elegir el tipo; a la izquierda, el submenú de secciones de la pestaña abierta (Identificación,
+  Dirección, Contacto y las de `extra-sections`). Contador rojo de pendientes por sección y por
+  pestaña y apertura de la primera con pendientes al validar. La variante `default` (secciones
+  con título) se reemplaza por `tabs`; `sheet` de Empresa no cambia.
+- Tipos tercero en el encabezado del formulario (`ThirdPartyTypesPicker`, con
+  `editable-types`): una etiqueta por tipo con su X para quitarlo y «+ Tipo», que lista los
+  tipos de la empresa con las pestañas que abre cada uno. Marcar un tipo abre sus pestañas;
+  quitarlo cierra las que ningún otro tipo pide y descarta lo diligenciado en ellas, con
+  confirmación. Sin tipos es un
+  tercero base, de uso genérico: el formulario no se bloquea y la ficha lo marca como
+  «Tercero Base».
+- Encabezado del formulario (`ThirdPartyFormHeader`), con la misma cara que el de la ficha: foto,
+  nombre e identificación que se van diligenciando, tipos marcados y firma. La foto y la firma se
+  suben, cambian o quitan ahí, sin sección propia.
+- Perfil tributario completo en su propia pestaña, que aparece solo si algún tipo elegido tiene
+  asociado el formulario `taxProfile` (`forms` del tipo; provisional: si el tipo exige alguno de
+  sus campos), en tres secciones (Datos Tributarios, Responsabilidades e ICA Municipal), con los datos de la matriz de reglas contables (TER-01 a
+  TER-15) y de la propuesta de perfil tributario. `DateField` (flatpickr) para las fechas.
+- `ThirdPartyDetail`: la ficha del tercero, con encabezado (avatar, identificación, tipos de
+  tercero y estado) y las pestañas Datos Generales y Perfil Tributario, más las de la página.
+- Backend: librería Laravel autodescubierta (`Sodeker\ThirdParties\DomaThirdPartiesServiceProvider`)
+  con los módulos `Catalog`, `ThirdParties` y `Employees`, `config/doma-third-parties.php`
+  (conexiones, disco y rutas por app) y pruebas con Pest y testbench. Ninguna ruta se carga si
+  la app no la habilita.
+- Copias internas de lo que usa el formulario, tomadas de Suite: `Select2`, `InputDialingCodes`,
+  `AddressModal`, `useSweetAlert`, `useFetchPetition` y las reglas de identificación, régimen
+  tributario y requisitos por tipo de tercero.
+- Catálogo de formularios en el paquete (`resources/forms/*.php`): Información Básica, Perfil
+  Tributario y Colaborador, con sus campos y categorías de adjuntos. Un formulario o un campo
+  puede depender de una app (`requires_app`: Colaborador de Iris, Centro Costos de SAT) o de datos
+  de la empresa (`requires_data`, que confirma quien implemente `ThirdPartyFieldDataContract`:
+  Centro Costos solo con centros activos). Sin la app o sin los datos, no se pinta ni se exige.
+- Tipos tercero por empresa: sus formularios, los campos que exige cada uno y los módulos que
+  los usan (`shd_third_party_type_modules`). Contratos `ResolveThirdPartyFormsContract`,
+  `ListThirdPartyTypesWithFormsContract`, `ListThirdPartyTypesForModuleContract` (reemplaza el
+  tipo EMPLEADO fijo de Iris) y `ListContractedAppsContract`.
+- Guarda al eliminar un tercero: solo se revisa el que se intenta eliminar. Si otro registro de la
+  empresa lo usa (llaves foráneas hacia `shd_third_parties.id` y las referencias sin llave de
+  `usage.extra_references`), no se elimina y responde 409 con `THIRD_PARTY_IN_USE`; si no, se
+  borra lógicamente. Reemplaza la lista de terceros no eliminables que se armaba en el listado.
+- Perfil tributario en sus propias tablas (módulo `TaxProfiles`): versiones con vigencia
+  (`valid_from`/`valid_to`), responsabilidades con vigencia, persona sin determinar cuando no se
+  conoce y códigos de la DIAN `O-xx` (se aceptan `0-xx`). Contrato
+  `SaveThirdPartyTaxProfileContract`.
+- Terceros por lotes con códigos de catálogo: validar, crear (todo o nada) y actualizar (solo lo
+  que cambia, con historial). Lo tributario se guarda en el perfil. Rutas del API
+  (`/api/v1/third-parties/store`, `store/validate`, `update`, `update/validate`) y contratos para
+  usarlo en local sin API: `ValidateThirdPartiesFromCatalogContract`,
+  `CreateThirdPartiesFromCatalogContract`, `ValidateThirdPartiesUpdateFromCatalogContract` y
+  `UpdateThirdPartiesFromCatalogContract`.
+- `POST /api/v1/third-parties/create` (FileMaker) obsoleto: recibe el mismo cuerpo, lo adapta al
+  flujo de `/store` y responde igual que antes, con `deprecation` (reemplazo, datos que cambian y
+  avisos del tercero) y las cabeceras `Deprecation` y `Link`.
