@@ -97,4 +97,32 @@ return [
         'permission_middleware' => 'suite.permission',
     ],
 
+    /*
+     * Pantallas de Terceros (Suite): vistas Inertia y código del módulo en los
+     * permisos (acciones view, create, edit, delete y advancedTaxProfile).
+     */
+    'third_parties' => [
+        'permission_module' => env('DOMA_THIRD_PARTIES_PERMISSION_MODULE', 'thirdParties'),
+        'views' => [
+            'index' => 'ThirdParties/Index',
+            'create' => 'ThirdParties/Create',
+            'edit' => 'ThirdParties/Edit',
+            'show' => 'ThirdParties/Show',
+        ],
+    ],
+
+    /*
+     * Módulo Empleados de una app (Iris): vistas Inertia y código del módulo en
+     * los permisos. Con el permiso de editar se habilita lo que un tercero
+     * compartido ya tiene; sin él, solo se completa lo que falta.
+     */
+    'employees' => [
+        'permission_module' => env('DOMA_THIRD_PARTIES_EMPLOYEES_PERMISSION_MODULE', 'employees'),
+        'views' => [
+            'create' => 'Employees/Create',
+            'edit' => 'Employees/Edit',
+            'show' => 'Employees/Show',
+        ],
+    ],
+
 ];

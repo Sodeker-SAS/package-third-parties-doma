@@ -12,4 +12,11 @@ interface ThirdPartyTypesLinksRepositoryInterface // Es el contrato que describe
     public function save(ThirdPartyTypesLink $thirdPartyTypesLink): ThirdPartyTypesLink; // Persiste la entidad create.
 
     public function update(array $payload): void; // Actualiza la entidad (update) pasando un array con thirdPartyId, thirdPartyTypesId y actorId.
+
+    /**
+     * Terceros con un tipo vigente de código `$typeCode` (filtro de los buscadores).
+     *
+     * @return list<int>
+     */
+    public function thirdPartyIdsWithTypeCode(string $typeCode): array;
 }

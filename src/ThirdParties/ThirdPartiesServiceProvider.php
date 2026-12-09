@@ -7,10 +7,12 @@ namespace Sodeker\ThirdParties\ThirdParties;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Sodeker\ThirdParties\Catalog\Contracts\ResolveThirdPartyFormsContract;
+use Sodeker\ThirdParties\Support\Search\SearchRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\CreateThirdPartiesFromCatalogHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\UpdateThirdPartiesFromCatalogHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\AccountsListThirdPartyVoucherDetailsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ApplyThirdPartyUpdateService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\AutocompleteThirdPartiesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\CreateThirdPartiesFromCatalogService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\GetThirdPartyEmailsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartiesLookupService;
@@ -42,12 +44,14 @@ use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyAccountsListVoucherDet
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyDisplayContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyEditBlockerContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionSaverContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionViewContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyIdResolverContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyReferenceContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyVoucherDetailsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\UpdateThirdPartiesFromCatalogContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ValidateThirdPartiesFromCatalogContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ValidateThirdPartiesUpdateFromCatalogContract;
+use Sodeker\ThirdParties\ThirdParties\Domain\Gateways\ModulePermissionGatewayInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\EmailRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\LegislationTypeRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\SharedCatalogRepositoryInterface;
@@ -74,6 +78,8 @@ use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\Query
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyAddressRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyOptionRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyUsageRepository;
+use Sodeker\ThirdParties\ThirdParties\Infrastructure\Gateways\DenyAllModulePermissionGateway;
+use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ThirdPartyWebController;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Storage\ThirdPartyAttachmentFileStorage;
 
 /**
@@ -121,6 +127,12 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
         $this->app->bind(ThirdPartyIdResolverContract::class, ThirdPartyIdResolverService::class);
         $this->app->bind(SearchThirdPartyOptionsContract::class, SearchThirdPartyOptionsService::class);
         $this->app->bind(ListThirdPartyFormCatalogsContract::class, ListThirdPartyFormCatalogsService::class);
+
+        $this->app->when(ThirdPartyWebController::class)->needs('$extensionViews')->giveTagged(ThirdPartyExtensionViewContract::class);
+        $this->app->when(AutocompleteThirdPartiesService::class)->needs(SearchRepositoryInterface::class)->give(EloquentThirdPartyRepository::class);
+
+        // Permisos del usuario en un módulo: cada app registra su adaptador; sin él, se niega todo.
+        $this->app->bindIf(ModulePermissionGatewayInterface::class, DenyAllModulePermissionGateway::class);
 
         // Puntos de extensión: los adjuntos del propio tercero cuentan como referencia.
         $this->app->tag(ThirdPartyAttachmentsReferenceService::class, ThirdPartyReferenceContract::class);

@@ -49,4 +49,13 @@ final class QueryThirdPartyAddressRepository implements ThirdPartyAddressReposit
             'created_at' => now(),
         ]);
     }
+
+    public function softDelete(int $thirdPartyId): void
+    {
+        DB::connection($this->connection)->table('shd_addresses')
+            ->where('addressable_type', self::ADDRESSABLE_TYPE)
+            ->where('addressable_id', $thirdPartyId)
+            ->whereNull('deleted_at')
+            ->update(['deleted_at' => now()]);
+    }
 }

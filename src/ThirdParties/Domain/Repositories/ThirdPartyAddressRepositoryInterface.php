@@ -12,4 +12,7 @@ interface ThirdPartyAddressRepositoryInterface
 
     /** @param array<string, mixed> $attributes */
     public function upsert(int $thirdPartyId, array $attributes, string $actorUuid): void;
+
+    /** Retira (borrado lógico) la dirección del tercero al eliminarlo. */
+    public function softDelete(int $thirdPartyId): void;
 }

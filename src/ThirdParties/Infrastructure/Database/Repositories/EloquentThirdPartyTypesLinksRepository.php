@@ -124,4 +124,17 @@ final class EloquentThirdPartyTypesLinksRepository implements ThirdPartyTypesLin
     {
         return (string) config('database.tenant_connection', 'tenant');
     }
+
+    public function thirdPartyIdsWithTypeCode(string $typeCode): array
+    {
+        return ThirdPartyTypesLink::query()
+            ->join('shd_third_party_types as tpt', static function ($join): void {
+                $join->on('tpt.id', '=', 'shd_third_party_type_links.third_party_type_id')->whereNull('tpt.deleted_at');
+            })
+            ->where('tpt.code', $typeCode)
+            ->pluck('shd_third_party_type_links.third_party_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
 }
