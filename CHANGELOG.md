@@ -4,6 +4,46 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.0.2] - 2026-12-09
+
+Las pantallas de Terceros pasan de Suite al paquete, y los módulos extensión protegen los datos
+del tercero compartido. **Acción en la app:**
+
+- **Suite:** apuntar las rutas de Terceros y de Empresa a `ThirdPartyWebController` y registrar
+  un adaptador de `ModulePermissionGatewayInterface` con sus permisos (Casbin).
+- **Iris:** registrar un adaptador de `ModulePermissionGatewayInterface` con
+  `SuiteAuthorizationContract`. Sin él, el paquete niega todo y editar un colaborador responde 403.
+- **Demás apps:** nada.
+
+### Agregado
+
+- `ThirdPartyWebController`: listado, crear, ver, editar, guardar, borrar, validar identificación,
+  buscador, unificar y refrescar, con sus requests (`SaveThirdPartyWebRequest`,
+  `FilterThirdPartiesWebRequest`). Las vistas y el módulo de permisos se configuran en
+  `doma-third-parties.third_parties`.
+- Buscador de terceros (`AutocompleteThirdPartiesService`) con filtro por código de tipo.
+- Punto de extensión `ThirdPartyExtensionViewContract` para mostrar la pestaña de cada extensión
+  en Terceros sin que Terceros dependa de ella. Empleado lo implementa.
+- Validar identificación devuelve el tercero que ya la tiene (nombre, tipos y uuid).
+  `ThirdPartyForm` lo muestra en una tarjeta con las acciones que pase la página
+  (`existing-third-party`, `existing-actions`, evento `existing-action`), y
+  `findThirdPartyByIdentification` lo consulta.
+- Tercero compartido en módulos extensión, que es el tercero sin tipos o con algún tipo de
+  otro módulo:
+  - Lo que ya tiene se ve informativo (`locked-fields`).
+  - Con el permiso de editar del módulo aparece «Editar», que lo habilita (`can-unlock-fields`).
+  - Sin ese permiso solo se completa lo que falta, y el servidor conserva lo guardado.
+  - El servidor guarda sobre el estado de la base: nada se descarta por no verse en pantalla.
+  - Las reglas viven en `ThirdPartySharedFieldsPolicy`.
+- Puerto `ModulePermissionGatewayInterface` para preguntar permisos a la app. Por defecto niega
+  todo (`DenyAllModulePermissionGateway`).
+
+### Cambiado
+
+- `SearchRepositoryInterface::search()` recibe `filters` antes que `selectFields`, como su
+  implementación.
+- Borrar un tercero desde la pantalla también retira su dirección.
+
 ## [0.0.1] - 2026-12-09
 
 Primera versión: terceros de DOMA-183 (formulario, ficha, perfil tributario, tipos con
