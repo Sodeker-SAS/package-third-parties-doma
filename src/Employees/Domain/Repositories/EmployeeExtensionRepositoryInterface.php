@@ -15,6 +15,14 @@ interface EmployeeExtensionRepositoryInterface
     /** Tercero de un empleado por el uuid del empleado (rutas que usan ese uuid). */
     public function thirdPartyIdByEmployeeUuid(string $employeeUuid): ?int;
 
+    /**
+     * De los terceros dados, los que ya son empleados.
+     *
+     * @param  list<int>  $thirdPartyIds
+     * @return list<int>
+     */
+    public function thirdPartyIdsWithEmployee(array $thirdPartyIds): array;
+
     public function save(EmployeeExtension $employee, ?int $actorUserId): EmployeeExtension;
 
     /** @return list<FamilyMember> */

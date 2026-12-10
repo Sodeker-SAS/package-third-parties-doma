@@ -38,6 +38,29 @@ export function thirdPartyInitials(name) {
     return words.slice(0, 2).map((word) => word.charAt(0).toUpperCase()).join('') || '?';
 }
 
+/**
+ * Iniciales de una persona natural para el avatar: las del primer nombre y el
+ * primer apellido, que siempre son obligatorios. Mientras se digitan, la que haya.
+ */
+export function naturalPersonInitials(firstName, firstLastName) {
+    return [firstName, firstLastName]
+        .map((value) => String(value ?? '').trim().charAt(0).toUpperCase())
+        .join('');
+}
+
+/**
+ * Iniciales del avatar de un tercero guardado: la persona natural, por su primer
+ * nombre y su primer apellido; la razón social o el nombre libre, por las dos
+ * primeras palabras.
+ */
+export function thirdPartyAvatarInitials(thirdParty = {}) {
+    const naturalPerson = isBlank(thirdParty.companyName)
+        && (!isBlank(thirdParty.firstName) || !isBlank(thirdParty.firstLastName));
+    return naturalPerson
+        ? naturalPersonInitials(thirdParty.firstName, thirdParty.firstLastName)
+        : thirdPartyInitials(thirdParty.fullName);
+}
+
 /** Número de identificación con su DV, sin separadores de miles: 900412318-4. */
 export function identificationWithDv(identificationNumber, dv) {
     return [identificationNumber, dv].filter((value) => !isBlank(value)).join('-');

@@ -4,6 +4,117 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [Sin publicar]
+
+Crear sobre un tercero que ya existe, sin salir de Crear. Obliga a ajustar las apps que usan la
+tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
+
+- **Suite:** rutas `GET third-parties/identification-suggestions` y
+  `GET third-parties/{uuid}/existing` con `casbin:thirdParties,create`. Quitar un adjunto pasa a
+  `casbin:thirdParties,edit`. La página Crear usa `identification-suggestions-url`,
+  `selected-third-party`, `matched-third-party`, `@select-existing` y `@clear-existing`.
+- **Iris:** rutas `employees.identificationSuggestions` y `employees.existingThirdParty` con
+  `suite.permission:employees,create`. Quitar un adjunto pasa a `suite.permission:employees,edit`.
+  La página del colaborador usa las mismas props que Suite.
+- **Demás apps:** nada.
+
+### Agregado
+
+- Sugerencias en el número de identificación al crear (`IdentificationNumberInput`): con
+  `identification-suggestions-url`, al digitar 3 caracteres lista los terceros que ya existen,
+  con sus tipos. Elegir uno emite `select-existing`; la página carga sus datos en el mismo
+  formulario. En Colaboradores, los que ya son colaboradores se ven y no se eligen.
+- Alerta light «Tercero existente. Es {nombre}» con `matched-third-party` (el tercero que devuelve
+  validar la identificación): el texto en gris, el nombre en negrita con el primary, y el botón
+  «Usar Tercero», que emite `select-existing`. En Colaboradores, si ya es colaborador, lo dice y
+  no muestra el botón.
+- Alerta «Tercero existente en DOMA.» cuando se cargó un tercero o lo que tiene es informativo.
+  Con el permiso de editar: «Edita sus datos si necesitas actualizarlos.» y el botón «Editar»; sin
+  él: «Solo puedes completar los datos que faltan.». «Quitar» emite `clear-existing`.
+- `fullName` en las sugerencias y en el resumen de validar la identificación.
+- Marca por pestaña y por sección, con el ícono relleno «!» (`ri-error-warning-fill`) del mismo
+  tamaño que el de las alertas: amarilla con campos pendientes que aún no se han validado
+  (obligatorios vacíos, DV que no cuadra), calculados en vivo; roja con los campos que la validación
+  rechazó (`errors`). Las secciones y pestañas aceptan `pending` además de `errors`.
+- `naturalPersonInitials()` y `thirdPartyAvatarInitials()` en `thirdPartyDisplay.js`, y la prop
+  `initials` de `ThirdPartyFormHeader`.
+- `ThirdPartyWebController::identificationSuggestions()` y `existing()`, y en Colaboradores
+  `EmployeeThirdPartyController::identificationSuggestions()` y `existing()`.
+- Guardar desde Crear con el `id` del tercero elegido actualiza ese tercero:
+  - Con el permiso de editar se acepta todo; el formulario lo habilita con «Editar».
+  - Sin él, solo se completa lo que falta: se conservan los grupos con dato, los tipos se suman
+    sin quitar ninguno, y las extensiones y los adjuntos guardados no se tocan.
+  - En Colaboradores, un tercero que ya es colaborador responde 409 `EMPLOYEE_ALREADY_EXISTS`.
+- `locked-fields` admite `types`, `attachments` y `extensions.<código>`. Los tipos que el tercero
+  ya tenía no se quitan, la foto, la firma y los documentos guardados no se cambian ni se quitan,
+  y las pestañas de extensión con datos se ven informativas. Lo nuevo siempre se puede agregar.
+- `ThirdPartyTypesLinksRepositoryInterface::typeDescriptionsByThirdParty()` y
+  `EmployeeExtensionRepositoryInterface::thirdPartyIdsWithEmployee()`, consultas por lotes para las
+  sugerencias.
+
+### Cambiado
+
+- El aviso de lo informativo pasa a la alerta «Tercero existente en DOMA.»: ya no dice «Tercero
+  compartido». Las alertas usan solo clases del tema, así que se ven igual en todas las apps y
+  cambian solo los colores.
+- Completar un colaborador sin el permiso de editar no deja quitar los adjuntos guardados.
+- El contador numérico de pendientes en rojo pasa al ícono «!» amarillo o rojo: en la pestaña,
+  junto al nombre; en la sección, en la esquina superior derecha del ítem. La marca de la sección
+  («Lectura») y la cantidad de registros siguen en la línea. Las secciones quedan un poco más
+  separadas para que la marca no toque la de arriba.
+- El switch Estado pasa al encabezado, a la izquierda de la firma, con el rótulo encima, y aplica en
+  todas las pestañas. Ya no está al final de Identificación. En `sheet` no cambia.
+- Las iniciales del avatar de una persona natural son las de su primer nombre y su primer apellido,
+  en el formulario y en la ficha. La razón social y el nombre libre siguen con sus dos primeras
+  palabras.
+- Los títulos de grupo del submenú van alineados con el borde de las secciones, y desde el segundo
+  llevan una línea a la derecha que lo separa del anterior.
+
+### Retirado
+
+- La tarjeta del tercero existente en `ThirdPartyForm` (`existing-third-party`,
+  `existing-actions` y el evento `existing-action`). `findThirdPartyByIdentification` se mantiene.
+
+## [0.0.2] - 2026-12-09
+
+Las pantallas de Terceros pasan de Suite al paquete, y los módulos extensión protegen los datos
+del tercero compartido. **Acción en la app:**
+
+- **Suite:** apuntar las rutas de Terceros y de Empresa a `ThirdPartyWebController` y registrar
+  un adaptador de `ModulePermissionGatewayInterface` con sus permisos (Casbin).
+- **Iris:** registrar un adaptador de `ModulePermissionGatewayInterface` con
+  `SuiteAuthorizationContract`. Sin él, el paquete niega todo y editar un colaborador responde 403.
+- **Demás apps:** nada.
+
+### Agregado
+
+- `ThirdPartyWebController`: listado, crear, ver, editar, guardar, borrar, validar identificación,
+  buscador, unificar y refrescar, con sus requests (`SaveThirdPartyWebRequest`,
+  `FilterThirdPartiesWebRequest`). Las vistas y el módulo de permisos se configuran en
+  `doma-third-parties.third_parties`.
+- Buscador de terceros (`AutocompleteThirdPartiesService`) con filtro por código de tipo.
+- Punto de extensión `ThirdPartyExtensionViewContract` para mostrar la pestaña de cada extensión
+  en Terceros sin que Terceros dependa de ella. Empleado lo implementa.
+- Validar identificación devuelve el tercero que ya la tiene (nombre, tipos y uuid).
+  `ThirdPartyForm` lo muestra en una tarjeta con las acciones que pase la página
+  (`existing-third-party`, `existing-actions`, evento `existing-action`), y
+  `findThirdPartyByIdentification` lo consulta.
+- Tercero compartido en módulos extensión, que es el tercero sin tipos o con algún tipo de
+  otro módulo:
+  - Lo que ya tiene se ve informativo (`locked-fields`).
+  - Con el permiso de editar del módulo aparece «Editar», que lo habilita (`can-unlock-fields`).
+  - Sin ese permiso solo se completa lo que falta, y el servidor conserva lo guardado.
+  - El servidor guarda sobre el estado de la base: nada se descarta por no verse en pantalla.
+  - Las reglas viven en `ThirdPartySharedFieldsPolicy`.
+- Puerto `ModulePermissionGatewayInterface` para preguntar permisos a la app. Por defecto niega
+  todo (`DenyAllModulePermissionGateway`).
+
+### Cambiado
+
+- `SearchRepositoryInterface::search()` recibe `filters` antes que `selectFields`, como su
+  implementación.
+- Borrar un tercero desde la pantalla también retira su dirección.
+
 ## [0.0.1] - 2026-12-09
 
 Primera versión: terceros de DOMA-183 (formulario, ficha, perfil tributario, tipos con
