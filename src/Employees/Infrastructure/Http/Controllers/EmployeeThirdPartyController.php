@@ -17,6 +17,7 @@ use Sodeker\ThirdParties\Catalog\Contracts\ListApplicableThirdPartyFormsContract
 use Sodeker\ThirdParties\Catalog\Contracts\ListThirdPartyTypesForModuleContract;
 use Sodeker\ThirdParties\Catalog\Contracts\ListThirdPartyTypesWithFormsContract;
 use Sodeker\ThirdParties\Catalog\Contracts\ResolveThirdPartyFormsContract;
+use Sodeker\ThirdParties\Employees\Application\Services\SuggestEmployeeThirdPartiesService;
 use Sodeker\ThirdParties\Employees\Contracts\GetEmployeeExtensionContract;
 use Sodeker\ThirdParties\Employees\Contracts\ListEmployeeOptionsContract;
 use Sodeker\ThirdParties\Employees\Domain\Repositories\EmployeeExtensionRepositoryInterface;
@@ -26,6 +27,7 @@ use Sodeker\ThirdParties\TaxProfiles\Contracts\GetThirdPartyTaxProfileContract;
 use Sodeker\ThirdParties\TaxProfiles\Contracts\ListTaxProfileOptionsContract;
 use Sodeker\ThirdParties\ThirdParties\Application\Commands\CreateThirdPartyCommand;
 use Sodeker\ThirdParties\ThirdParties\Application\Commands\UpdateThirdPartyCommand;
+use Sodeker\ThirdParties\ThirdParties\Application\DTOs\ThirdPartyDTO;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\CreateThirdPartyHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\GetThirdPartyAttachmentsByThirdPartyIdHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\UpdateThirdPartyHandler;
@@ -98,13 +100,40 @@ final class EmployeeThirdPartyController extends Controller
         ]);
     }
 
+    /**
+     * Crea el colaborador. Si en Crear se eligió un tercero que ya existe (llega
+     * su `id`), se guarda sobre ese tercero: sin el permiso de editar solo se
+     * completa lo que le falta y no se le quita ningún tipo.
+     */
     public function store(
         SaveEmployeeThirdPartyRequest $request,
         CreateThirdPartyHandler $handler,
         SaveThirdPartyTypesLinksService $typesLinks,
         SaveThirdPartyEmailsLinksService $emailsLinks,
         SaveThirdPartyAddressService $address,
+        FindThirdPartyByIdService $find,
+        UpdateThirdPartyHandler $updateHandler,
+        UpdateThirdPartyTypesLinksService $updateTypesLinks,
     ): JsonResponse {
+        $existingId = $this->int($request->input('id'));
+        if ($existingId !== null) {
+            abort_if($find->execute($existingId) === null, 404);
+            if ($this->employees->execute($existingId) !== null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'El tercero ya es colaborador.',
+                    'error_code' => 'EMPLOYEE_ALREADY_EXISTS',
+                ], 409);
+            }
+
+            $saved = (array) $this->formState->execute($existingId);
+            $canEdit = $this->permissions->can($this->permissionModule(), 'edit');
+            $access = ['enforced' => $canEdit ? [] : $this->sharedFields->filledGroups($saved), 'keepModuleTypes' => ! $canEdit];
+            $dto = $this->saveOnExisting($existingId, $saved, $access, $request, $find, $updateHandler, $updateTypesLinks, $emailsLinks, $address);
+
+            return response()->json(['success' => true, 'data' => $dto->toArray()], 201);
+        }
+
         $actorUuid = (string) $request->user()->uuid;
         $typeIds = $this->moduleTypeIds($request);
         $name = $this->composeName($request);
@@ -184,18 +213,87 @@ final class EmployeeThirdPartyController extends Controller
         SaveThirdPartyAddressService $address,
     ): JsonResponse {
         $thirdPartyId = $this->resolveThirdPartyId($uuid, $find);
-        $current = $find->execute($thirdPartyId);
         $saved = (array) $this->formState->execute($thirdPartyId);
         $access = $this->sharedAccess($saved, $this->employees->execute($thirdPartyId) !== null);
+        $dto = $this->saveOnExisting($thirdPartyId, $saved, $access + ['keepModuleTypes' => false], $request, $find, $handler, $typesLinks, $emailsLinks, $address);
+
+        return response()->json(['success' => true, 'data' => $dto->toArray()]);
+    }
+
+    /**
+     * Sugerencias para la identificación que se digita en Crear: terceros que ya
+     * la tienen, con `inModule` en los que ya son colaboradores. Elegir uno llena
+     * el formulario (`existing()`).
+     */
+    public function identificationSuggestions(Request $request, SuggestEmployeeThirdPartiesService $suggestions): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $suggestions->execute((string) $request->query('q', ''))]);
+    }
+
+    /**
+     * Datos de un tercero que ya existe para llenar el formulario de Crear. Lo que
+     * ya tiene se ve informativo; con el permiso de editar se habilita con
+     * «Editar». Un tercero que ya es colaborador no se vuelve a crear.
+     */
+    public function existing(string $uuid, FindThirdPartyByIdService $find, ThirdPartyEditPolicyService $editPolicy, GetThirdPartyAttachmentsByThirdPartyIdHandler $attachments): JsonResponse
+    {
+        $thirdPartyId = $this->sharedCatalogs->thirdPartyIdByUuid($uuid);
+        $thirdParty = $thirdPartyId !== null ? $find->execute($thirdPartyId)?->toArray() : null;
+        abort_if($thirdParty === null, 404);
+        if ($this->employees->execute($thirdPartyId) !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'El tercero ya es colaborador.',
+                'error_code' => 'EMPLOYEE_ALREADY_EXISTS',
+            ], 409);
+        }
+
+        $thirdParty['addressData'] = $this->addresses->findPayload($thirdPartyId);
+
+        return response()->json(['success' => true, 'data' => [
+            'thirdParty' => $thirdParty,
+            'thirdPartyEmails' => $this->emails->execute($thirdPartyId),
+            'thirdPartyAttachments' => $attachments->handle($thirdPartyId)->toArray()['data'],
+            'taxProfile' => $this->taxProfiles->execute($thirdPartyId)->toFormState(),
+            'extensions' => [],
+            'canEditIdentificationData' => $editPolicy->canEditIdentification($thirdPartyId),
+            'lockedFields' => [...$this->sharedFields->filledGroups((array) $this->formState->execute($thirdPartyId)), 'attachments', 'types'],
+            'canUnlockFields' => $this->permissions->can($this->permissionModule(), 'edit'),
+        ]]);
+    }
+
+    /**
+     * Guarda sobre un tercero que ya existe. Los grupos que se conservan no
+     * cambian (correos y dirección ni se tocan) y los tipos de otros módulos
+     * siempre se mantienen; con `keepModuleTypes` tampoco se quitan los del
+     * módulo que ya tenía.
+     *
+     * @param  array<string, mixed>  $saved
+     * @param  array{enforced: list<string>, keepModuleTypes: bool}  $access
+     */
+    private function saveOnExisting(
+        int $thirdPartyId,
+        array $saved,
+        array $access,
+        SaveEmployeeThirdPartyRequest $request,
+        FindThirdPartyByIdService $find,
+        UpdateThirdPartyHandler $handler,
+        UpdateThirdPartyTypesLinksService $typesLinks,
+        SaveThirdPartyEmailsLinksService $emailsLinks,
+        SaveThirdPartyAddressService $address,
+    ): ThirdPartyDTO {
+        $current = $find->execute($thirdPartyId);
         $keep = $this->keepCurrentGroups($access);
         $request->merge($this->sharedFields->keepCurrent($this->withTaxProfile($request->all(), $saved), $saved, $keep));
         $keepEmails = in_array('emails', $keep, true);
         $keepAddress = in_array('address', $keep, true);
         $actorUuid = (string) $request->user()->uuid;
         $typeIds = $this->moduleTypeIds($request);
+        $currentTypeIds = array_map('intval', $current?->thirdPartyTypesId ?? []);
+        $keptTypeIds = $access['keepModuleTypes'] ? $currentTypeIds : $this->otherTypeIds($currentTypeIds);
         $name = $this->composeName($request);
 
-        $dto = DB::connection((string) config('doma-third-parties.connections.tenant', 'tenant'))->transaction(function () use ($request, $handler, $typesLinks, $emailsLinks, $address, $actorUuid, $typeIds, $name, $current, $thirdPartyId, $keepEmails, $keepAddress) {
+        return DB::connection((string) config('doma-third-parties.connections.tenant', 'tenant'))->transaction(function () use ($request, $handler, $typesLinks, $emailsLinks, $address, $actorUuid, $typeIds, $keptTypeIds, $name, $current, $thirdPartyId, $keepEmails, $keepAddress) {
             $dto = $handler->handle(new UpdateThirdPartyCommand(
                 uuid: (string) $current->uuid,
                 identificationTypeId: $this->int($request->input('identificationTypeId')),
@@ -228,8 +326,7 @@ final class EmployeeThirdPartyController extends Controller
                 thirdPartyTypeIds: $typeIds,
                 actorUserId: (int) $request->user()->getAuthIdentifier(),
             ));
-            // Solo cambian los tipos del módulo: los demás tipos del tercero se conservan.
-            $typesLinks->execute($thirdPartyId, array_values(array_unique([...$this->otherTypeIds($current?->thirdPartyTypesId ?? []), ...$typeIds])));
+            $typesLinks->execute($thirdPartyId, array_values(array_unique([...$keptTypeIds, ...$typeIds])));
             // Correos y dirección que ya tenía y que el usuario no puede cambiar: no se tocan.
             if (! $keepEmails) {
                 $emailsLinks->execute($thirdPartyId, (array) $request->input('emails', []), $actorUuid);
@@ -240,8 +337,6 @@ final class EmployeeThirdPartyController extends Controller
 
             return $dto;
         });
-
-        return response()->json(['success' => true, 'data' => $dto->toArray()]);
     }
 
     public function show(string $uuid, FindThirdPartyByIdService $find, GetThirdPartyAttachmentsByThirdPartyIdHandler $attachments): Response
@@ -298,8 +393,10 @@ final class EmployeeThirdPartyController extends Controller
         $shared = $this->sharedFields->isShared((array) ($saved['thirdPartyTypesId'] ?? []), $this->moduleTypes->execute(self::MODULE));
         $restricted = $shared || ! $canEdit;
         $locked = $restricted ? $this->sharedFields->filledGroups($saved) : [];
+        // Sin el permiso de editar los adjuntos guardados no se quitan (la ruta lo exige).
+        $shown = $canEdit ? $locked : [...$locked, 'attachments'];
 
-        return ['locked' => $locked, 'canUnlock' => $restricted && $canEdit, 'enforced' => $canEdit ? [] : $locked];
+        return ['locked' => $shown, 'canUnlock' => $restricted && $canEdit, 'enforced' => $canEdit ? [] : $locked];
     }
 
     /**

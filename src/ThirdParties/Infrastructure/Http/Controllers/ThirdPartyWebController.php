@@ -21,6 +21,7 @@ use Sodeker\ThirdParties\TaxProfiles\Contracts\ListTaxProfileOptionsContract;
 use Sodeker\ThirdParties\ThirdParties\Application\Commands\CreateThirdPartyCommand;
 use Sodeker\ThirdParties\ThirdParties\Application\Commands\DeleteThirdPartyCommand;
 use Sodeker\ThirdParties\ThirdParties\Application\Commands\UpdateThirdPartyCommand;
+use Sodeker\ThirdParties\ThirdParties\Application\DTOs\ThirdPartyDTO;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\CreateThirdPartyHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\DeleteThirdPartyHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\GetThirdPartyAttachmentsByThirdPartyIdHandler;
@@ -29,11 +30,13 @@ use Sodeker\ThirdParties\ThirdParties\Application\Handlers\ListThirdPartiesHandl
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\UpdateThirdPartyHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\AutocompleteThirdPartiesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\FindThirdPartySummaryByIdentificationService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\GetThirdPartyFormStateService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\RefreshThirdPartiesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ResolveThirdPartyWebFormRulesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyAddressService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyEmailsLinksService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyTypesLinksService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\SuggestThirdPartiesByIdentificationService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ThirdPartyEditPolicyService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\UnifyThirdPartyProcessService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\UpdateThirdPartyTypesLinksService;
@@ -45,6 +48,7 @@ use Sodeker\ThirdParties\ThirdParties\Domain\Exceptions\ThirdPartyInUseException
 use Sodeker\ThirdParties\ThirdParties\Domain\Gateways\ModulePermissionGatewayInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\ThirdPartyAddressRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Services\ThirdPartyNameComposer;
+use Sodeker\ThirdParties\ThirdParties\Domain\Services\ThirdPartySharedFieldsPolicy;
 use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\CreationSource;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Requests\FilterThirdPartiesWebRequest;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Requests\SaveThirdPartyWebRequest;
@@ -128,13 +132,26 @@ final class ThirdPartyWebController extends Controller
         return Inertia::render($this->view('create'), $this->formProps());
     }
 
+    /**
+     * Crea el tercero. Si en Crear se eligió uno existente (llega su `id`), se
+     * guarda sobre ese: ver `storeOnExisting()`.
+     */
     public function store(
         SaveThirdPartyWebRequest $request,
         CreateThirdPartyHandler $handler,
         SaveThirdPartyTypesLinksService $typesLinks,
         SaveThirdPartyEmailsLinksService $emailsLinks,
         SaveThirdPartyAddressService $address,
+        UpdateThirdPartyHandler $updateHandler,
+        UpdateThirdPartyTypesLinksService $updateTypesLinks,
+        GetThirdPartyFormStateService $formState,
+        ThirdPartySharedFieldsPolicy $sharedFields,
     ): JsonResponse {
+        $existingId = $this->int($request->input('id'));
+        if ($existingId !== null) {
+            return $this->storeOnExisting($existingId, $request, $formState, $sharedFields, $updateHandler, $updateTypesLinks, $emailsLinks, $address);
+        }
+
         $actorUuid = (string) $request->user()->uuid;
         $typeIds = $this->typeIds($request);
         $name = $this->composeName($request);
@@ -225,11 +242,118 @@ final class ThirdPartyWebController extends Controller
         SaveThirdPartyEmailsLinksService $emailsLinks,
         SaveThirdPartyAddressService $address,
     ): JsonResponse {
+        [$dto, $links] = $this->persistUpdate($uuid, $request, $handler, $typesLinks, $emailsLinks, $address);
+
+        return response()->json(['data' => $dto->toArray(), 'thirdPartyTypesLinks' => $links]);
+    }
+
+    /**
+     * Sugerencias para la identificación que se digita en Crear: terceros que ya
+     * la tienen. Elegir uno llena el formulario (`existing()`).
+     */
+    public function identificationSuggestions(Request $request, SuggestThirdPartiesByIdentificationService $suggestions): JsonResponse
+    {
+        return response()->json(['data' => $suggestions->execute((string) $request->query('q', ''))]);
+    }
+
+    /**
+     * Datos de un tercero existente para llenar el formulario de Crear. Lo que ya
+     * tiene se ve informativo: grupos de campos con dato, adjuntos guardados,
+     * tipos y extensiones con datos. Con el permiso de editar se habilita con
+     * «Editar»; sin él, solo se completa lo que falta.
+     */
+    public function existing(
+        string $uuid,
+        GetThirdPartyByUuidHandler $find,
+        GetThirdPartyAttachmentsByThirdPartyIdHandler $attachments,
+        ThirdPartyEditPolicyService $editPolicy,
+        GetThirdPartyFormStateService $formState,
+        ThirdPartySharedFieldsPolicy $sharedFields,
+    ): JsonResponse {
+        $dto = $find->handle($uuid);
+        $thirdPartyId = (int) $dto->id;
+        $thirdParty = $dto->toArray();
+        $thirdParty['addressData'] = $this->addresses->findPayload($thirdPartyId);
+        $extensions = $this->extensionStates($thirdPartyId, true);
+
+        return response()->json(['data' => [
+            'thirdParty' => $thirdParty,
+            'thirdPartyEmails' => $this->emails->execute($thirdPartyId),
+            'thirdPartyAttachments' => $attachments->handle($thirdPartyId)->toArray()['data'],
+            'canEditIdentificationData' => $editPolicy->canEditIdentification($thirdPartyId),
+            'taxProfile' => $this->taxProfiles->execute($thirdPartyId)->toFormState(),
+            'extensions' => $extensions,
+            'lockedFields' => [
+                ...$sharedFields->filledGroups((array) $formState->execute($thirdPartyId)),
+                'attachments',
+                'types',
+                ...array_map(static fn (string $code): string => "extensions.{$code}", array_keys($extensions)),
+            ],
+            'canUnlockFields' => $this->can('edit'),
+        ]]);
+    }
+
+    /**
+     * Guarda desde Crear sobre un tercero existente. Con el permiso de editar se
+     * acepta todo (el formulario lo habilita con «Editar»). Sin él solo se
+     * completa: lo que ya tenía se conserva, los tipos se agregan sin quitar
+     * ninguno y las extensiones que ya existían no se tocan.
+     */
+    private function storeOnExisting(
+        int $thirdPartyId,
+        SaveThirdPartyWebRequest $request,
+        GetThirdPartyFormStateService $formState,
+        ThirdPartySharedFieldsPolicy $sharedFields,
+        UpdateThirdPartyHandler $handler,
+        UpdateThirdPartyTypesLinksService $typesLinks,
+        SaveThirdPartyEmailsLinksService $emailsLinks,
+        SaveThirdPartyAddressService $address,
+    ): JsonResponse {
+        $saved = (array) $formState->execute($thirdPartyId);
+        abort_if(! isset($saved['uuid']), 404);
+
+        $kept = [];
+        if (! $this->can('edit')) {
+            $kept = $sharedFields->filledGroups($saved);
+            $input = $sharedFields->keepCurrent($this->withSavedTaxProfile($request->all(), $saved), $saved, $kept);
+            $input['thirdPartyTypesId'] = array_values(array_unique([
+                ...array_map('intval', (array) ($saved['thirdPartyTypesId'] ?? [])),
+                ...$this->typeIds($request),
+            ]));
+            $input['extensions'] = array_diff_key((array) ($input['extensions'] ?? []), $this->extensionStates($thirdPartyId, true));
+            $request->merge($input);
+        }
+
+        [$dto, $links] = $this->persistUpdate(
+            (string) $saved['uuid'], $request, $handler, $typesLinks, $emailsLinks, $address,
+            keepEmails: in_array('emails', $kept, true),
+            keepAddress: in_array('address', $kept, true),
+        );
+
+        return response()->json(['data' => $dto->toArray(), 'thirdPartyTypesLinks' => $links]);
+    }
+
+    /**
+     * Actualiza el tercero con sus tipos, correos y dirección. Los correos y la
+     * dirección que se conservan no se tocan.
+     *
+     * @return array{0: ThirdPartyDTO, 1: mixed}
+     */
+    private function persistUpdate(
+        string $uuid,
+        SaveThirdPartyWebRequest $request,
+        UpdateThirdPartyHandler $handler,
+        UpdateThirdPartyTypesLinksService $typesLinks,
+        SaveThirdPartyEmailsLinksService $emailsLinks,
+        SaveThirdPartyAddressService $address,
+        bool $keepEmails = false,
+        bool $keepAddress = false,
+    ): array {
         $actorUuid = (string) $request->user()->uuid;
         $typeIds = $this->typeIds($request);
         $name = $this->composeName($request);
 
-        [$dto, $links] = DB::connection($this->connection())->transaction(function () use ($uuid, $request, $handler, $typesLinks, $emailsLinks, $address, $actorUuid, $typeIds, $name): array {
+        return DB::connection($this->connection())->transaction(function () use ($uuid, $request, $handler, $typesLinks, $emailsLinks, $address, $actorUuid, $typeIds, $name, $keepEmails, $keepAddress): array {
             $dto = $handler->handle(new UpdateThirdPartyCommand(
                 uuid: $uuid,
                 identificationTypeId: $this->int($request->input('identificationTypeId')),
@@ -263,13 +387,15 @@ final class ThirdPartyWebController extends Controller
                 actorUserId: (int) $request->user()->getAuthIdentifier(),
             ));
             $links = $typesLinks->execute((int) $dto->id, $typeIds);
-            $emailsLinks->execute((int) $dto->id, (array) $request->input('emails', []), $actorUuid);
-            $address->execute((int) $dto->id, $request->input('addressData'), $this->int($request->input('cityId')), $actorUuid);
+            if (! $keepEmails) {
+                $emailsLinks->execute((int) $dto->id, (array) $request->input('emails', []), $actorUuid);
+            }
+            if (! $keepAddress) {
+                $address->execute((int) $dto->id, $request->input('addressData'), $this->int($request->input('cityId')), $actorUuid);
+            }
 
             return [$dto, $links];
         });
-
-        return response()->json(['data' => $dto->toArray(), 'thirdPartyTypesLinks' => $links]);
     }
 
     /** Un tercero en uso no se elimina (lo decide el paquete al intentarlo): se puede inactivar. */
@@ -446,6 +572,23 @@ final class ThirdPartyWebController extends Controller
         }
 
         return is_string($value) && $value !== '' ? (json_decode($value, true) ?? $default) : $default;
+    }
+
+    /**
+     * Sin bloque `taxProfile` en la entrada se parte del perfil guardado, para
+     * que lo que no llegó no se lea como vacío.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $saved
+     * @return array<string, mixed>
+     */
+    private function withSavedTaxProfile(array $input, array $saved): array
+    {
+        if (! is_array($input['taxProfile'] ?? null)) {
+            $input['taxProfile'] = $saved['taxProfile'] ?? null;
+        }
+
+        return $input;
     }
 
     private function can(string $action): bool

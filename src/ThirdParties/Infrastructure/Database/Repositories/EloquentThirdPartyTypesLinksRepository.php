@@ -137,4 +137,26 @@ final class EloquentThirdPartyTypesLinksRepository implements ThirdPartyTypesLin
             ->values()
             ->all();
     }
+
+    public function typeDescriptionsByThirdParty(array $thirdPartyIds): array
+    {
+        if ($thirdPartyIds === []) {
+            return [];
+        }
+
+        $rows = ThirdPartyTypesLink::query()
+            ->join('shd_third_party_types as tpt', static function ($join): void {
+                $join->on('tpt.id', '=', 'shd_third_party_type_links.third_party_type_id')->whereNull('tpt.deleted_at');
+            })
+            ->whereIn('shd_third_party_type_links.third_party_id', $thirdPartyIds)
+            ->orderBy('tpt.description')
+            ->get(['shd_third_party_type_links.third_party_id', 'tpt.description']);
+
+        $types = [];
+        foreach ($rows as $row) {
+            $types[(int) $row->third_party_id][] = (string) $row->description;
+        }
+
+        return $types;
+    }
 }

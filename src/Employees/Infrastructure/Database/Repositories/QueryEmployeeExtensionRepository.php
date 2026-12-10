@@ -79,6 +79,21 @@ final class QueryEmployeeExtensionRepository implements EmployeeExtensionReposit
         return $id !== null ? (int) $id : null;
     }
 
+    public function thirdPartyIdsWithEmployee(array $thirdPartyIds): array
+    {
+        if ($thirdPartyIds === []) {
+            return [];
+        }
+
+        return DB::connection($this->connection)->table(self::EMPLOYEES)
+            ->whereIn('third_party_id', $thirdPartyIds)
+            ->whereNull('deleted_at')
+            ->pluck('third_party_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
     public function save(EmployeeExtension $employee, ?int $actorUserId): EmployeeExtension
     {
         $values = [];

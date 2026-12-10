@@ -19,4 +19,13 @@ interface ThirdPartyTypesLinksRepositoryInterface // Es el contrato que describe
      * @return list<int>
      */
     public function thirdPartyIdsWithTypeCode(string $typeCode): array;
+
+    /**
+     * Descripciones de los tipos vigentes de cada tercero, en una sola consulta
+     * (sugerencias del formulario).
+     *
+     * @param  list<int>  $thirdPartyIds
+     * @return array<int, list<string>>
+     */
+    public function typeDescriptionsByThirdParty(array $thirdPartyIds): array;
 }

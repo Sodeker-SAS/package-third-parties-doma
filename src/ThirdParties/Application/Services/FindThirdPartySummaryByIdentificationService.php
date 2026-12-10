@@ -18,7 +18,7 @@ final class FindThirdPartySummaryByIdentificationService
         private FindThirdPartyByIdService $find,
     ) {}
 
-    /** @return array{id: int, uuid: string, searchName: string, identificationNumber: string, status: string, typeIds: list<int>, types: list<string>}|null */
+    /** @return array{id: int, uuid: string, fullName: string, searchName: string, identificationNumber: string, status: string, typeIds: list<int>, types: list<string>}|null */
     public function execute(string $identificationNumber, ?int $exceptId = null): ?array
     {
         $identificationNumber = trim($identificationNumber);
@@ -39,6 +39,7 @@ final class FindThirdPartySummaryByIdentificationService
         return [
             'id' => (int) $thirdParty['id'],
             'uuid' => (string) $thirdParty['uuid'],
+            'fullName' => (string) ($thirdParty['fullName'] ?? ''),
             'searchName' => (string) ($thirdParty['searchName'] ?? $thirdParty['fullName'] ?? ''),
             'identificationNumber' => (string) ($thirdParty['identificationNumber'] ?? $identificationNumber),
             'status' => (string) ($thirdParty['status'] ?? ''),

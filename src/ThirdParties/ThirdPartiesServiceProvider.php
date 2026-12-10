@@ -23,6 +23,7 @@ use Sodeker\ThirdParties\ThirdParties\Application\Services\ResolveThirdPartyWebF
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyExtensionsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SearchThirdPartyOptionsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\StoreThirdPartyFromPreparedService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\SuggestThirdPartiesByIdentificationService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ThirdPartyAttachmentsReferenceService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ThirdPartyDisplayService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ThirdPartyEditPolicyService;
@@ -130,6 +131,7 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
 
         $this->app->when(ThirdPartyWebController::class)->needs('$extensionViews')->giveTagged(ThirdPartyExtensionViewContract::class);
         $this->app->when(AutocompleteThirdPartiesService::class)->needs(SearchRepositoryInterface::class)->give(EloquentThirdPartyRepository::class);
+        $this->app->when(SuggestThirdPartiesByIdentificationService::class)->needs(SearchRepositoryInterface::class)->give(EloquentThirdPartyRepository::class);
 
         // Permisos del usuario en un módulo: cada app registra su adaptador; sin él, se niega todo.
         $this->app->bindIf(ModulePermissionGatewayInterface::class, DenyAllModulePermissionGateway::class);
