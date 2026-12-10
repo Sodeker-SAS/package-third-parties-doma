@@ -18,6 +18,9 @@
      * «Quitar». Las dos aceptan soltar la imagen. Cada una es única: elegir otra la
      * reemplaza al guardar y quitarla la retira. Sin `attachments` solo se ve la
      * información del tercero.
+     *
+     * El slot `status` va alineado a la derecha, a la izquierda de la firma (p. ej.
+     * el switch Estado, que aplica a todas las pestañas).
      */
     export default {
         name: 'ThirdPartyFormHeader',
@@ -27,11 +30,19 @@
             attachments: { type: Object, default: null },
             /** Nombre que se va diligenciando. */
             name: { type: String, default: '' },
+            /**
+             * Iniciales del avatar sin foto. Null: las dos primeras palabras de `name`
+             * (razón social o nombre libre). La persona natural manda las de su primer
+             * nombre y su primer apellido.
+             */
+            initials: { type: String, default: null },
             /** Línea bajo el nombre: tipo y número de identificación. */
             summary: { type: String, default: '' },
             /** Descripciones de los tipos tercero marcados (sin el slot `types`). */
             types: { type: Array, default: () => [] },
             disabled: { type: Boolean, default: false },
+            /** La foto y la firma guardadas no se cambian ni se quitan; si faltan, se suben. */
+            protectSaved: { type: Boolean, default: false },
         },
         data() {
             return { accept: ACCEPT, dragging: null, avatarMenu: false };
@@ -46,7 +57,14 @@
             signature() {
                 return this.attachments?.signature ?? null;
             },
-            initials() {
+            avatarProtected() {
+                return this.isProtected('avatar');
+            },
+            signatureProtected() {
+                return this.isProtected('signature');
+            },
+            avatarInitials() {
+                if (this.initials !== null) return this.initials;
                 return this.name.trim() ? thirdPartyInitials(this.name) : '';
             },
         },
@@ -57,13 +75,18 @@
             document.removeEventListener('click', this.closeAvatarMenu);
         },
         methods: {
+            /** Foto o firma guardada que no se puede cambiar ni quitar. */
+            isProtected(kind) {
+                const current = this.attachments?.[kind];
+                return this.protectSaved && !!current && !current.pending;
+            },
             pick(kind) {
                 this.avatarMenu = false;
-                if (!this.disabled) this.$refs[`${kind}Input`]?.click();
+                if (!this.disabled && !this.isProtected(kind)) this.$refs[`${kind}Input`]?.click();
             },
             /** Cámara: sin foto la sube; con foto abre el menú Cambiar / Quitar. */
             onCameraClick() {
-                if (this.disabled) return;
+                if (this.disabled || this.avatarProtected) return;
                 if (this.avatar) this.avatarMenu = !this.avatarMenu;
                 else this.pick('avatar');
             },
@@ -71,7 +94,7 @@
                 if (this.avatarMenu && !this.$refs.avatarBox?.contains(event.target)) this.avatarMenu = false;
             },
             set(kind, file) {
-                if (!file || !file.type.startsWith('image/')) return;
+                if (!file || !file.type.startsWith('image/') || this.isProtected(kind)) return;
                 const current = this.attachments[kind];
                 const removed = current && !current.pending ? [...this.attachments.removed, current.uuid] : this.attachments.removed;
                 this.$emit('update:attachments', { ...this.attachments, [kind]: createPendingAttachment(file, kind), removed });
@@ -87,7 +110,7 @@
             clear(kind) {
                 this.avatarMenu = false;
                 const current = this.attachments?.[kind];
-                if (this.disabled || !current) return;
+                if (this.disabled || !current || this.isProtected(kind)) return;
                 const removed = current.pending ? this.attachments.removed : [...this.attachments.removed, current.uuid];
                 this.$emit('update:attachments', { ...this.attachments, [kind]: null, removed });
             },
@@ -109,12 +132,13 @@
                 <div class="avatar-md rounded-circle" :class="{ 'third-party-form-header__avatar-drop': dragging === 'avatar' }">
                     <img v-if="avatar?.url" :src="avatar.url" alt="Foto" class="rounded-circle w-100 h-100 third-party-form-header__avatar">
                     <div v-else class="avatar-title rounded-circle bg-primary-subtle text-primary fs-20 fw-semibold">
-                        <template v-if="initials">{{ initials }}</template>
+                        <template v-if="avatarInitials">{{ avatarInitials }}</template>
                         <i v-else class="ri-user-3-line"></i>
                     </div>
                 </div>
                 <template v-if="hasMedia">
                     <button
+                        v-if="!avatarProtected"
                         type="button"
                         class="third-party-form-header__camera btn btn-light btn-icon rounded-circle shadow-sm position-absolute end-0 bottom-0"
                         :disabled="disabled"
@@ -149,6 +173,11 @@
                 </slot>
             </div>
 
+            <!-- Estado u otra acción global, a la izquierda de la firma -->
+            <div v-if="$slots.status" class="flex-shrink-0">
+                <slot name="status" />
+            </div>
+
             <!-- Firma -->
             <div
                 v-if="hasMedia"
@@ -161,7 +190,7 @@
                     type="button"
                     class="third-party-form-header__signature-box border border-dashed rounded bg-light d-flex align-items-center justify-content-center w-100 p-2"
                     :class="{ 'third-party-form-header__drop': dragging === 'signature' }"
-                    :disabled="disabled"
+                    :disabled="disabled || signatureProtected"
                     :title="signature ? 'Cambiar Firma' : 'Subir Firma'"
                     @click="pick('signature')"
                 >
@@ -172,7 +201,7 @@
                 </button>
                 <p class="fs-12 mb-0 mt-1">
                     <span class="text-muted">Firma</span>
-                    <template v-if="signature">
+                    <template v-if="signature && !signatureProtected">
                         <span class="text-muted mx-1">·</span>
                         <button type="button" class="btn btn-link link-danger p-0 fs-12 align-baseline" :disabled="disabled" @click="clear('signature')">Quitar</button>
                     </template>

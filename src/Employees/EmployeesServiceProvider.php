@@ -9,6 +9,7 @@ use Sodeker\ThirdParties\Catalog\Contracts\ThirdPartyFieldDataContract;
 use Sodeker\ThirdParties\Employees\Application\Handlers\SaveEmployeeExtensionHandler;
 use Sodeker\ThirdParties\Employees\Application\Services\ActiveCostCentersFieldDataService;
 use Sodeker\ThirdParties\Employees\Application\Services\EmployeeExtensionSaverService;
+use Sodeker\ThirdParties\Employees\Application\Services\EmployeeExtensionViewService;
 use Sodeker\ThirdParties\Employees\Application\Services\GetEmployeeExtensionService;
 use Sodeker\ThirdParties\Employees\Application\Services\ListEmployeeOptionsService;
 use Sodeker\ThirdParties\Employees\Application\Services\NullSyncEmployeeUserService;
@@ -20,6 +21,7 @@ use Sodeker\ThirdParties\Employees\Domain\Repositories\EmployeeExtensionReposito
 use Sodeker\ThirdParties\Employees\Infrastructure\Database\Repositories\QueryEmployeeCatalogRepository;
 use Sodeker\ThirdParties\Employees\Infrastructure\Database\Repositories\QueryEmployeeExtensionRepository;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionSaverContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionViewContract;
 
 /**
  * Módulo Employees: la extensión Empleado del tercero (formulario `employees`,
@@ -50,6 +52,7 @@ final class EmployeesServiceProvider extends ServiceProvider
         $this->app->bind(GetEmployeeExtensionContract::class, GetEmployeeExtensionService::class);
         $this->app->bind(ListEmployeeOptionsContract::class, ListEmployeeOptionsService::class);
         $this->app->tag(EmployeeExtensionSaverService::class, ThirdPartyExtensionSaverContract::class);
+        $this->app->tag(EmployeeExtensionViewService::class, ThirdPartyExtensionViewContract::class);
         $this->app->tag(ActiveCostCentersFieldDataService::class, ThirdPartyFieldDataContract::class);
     }
 }

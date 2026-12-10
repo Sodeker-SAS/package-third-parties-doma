@@ -10,7 +10,7 @@ interface SearchRepositoryInterface
         string $query,
         array $fields,
         int $limit,
-        array $selectFields = [],
-        array $filters = []
+        array $filters = [],
+        array $selectFields = []
     ): array;
 }

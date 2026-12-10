@@ -1,8 +1,11 @@
 <script>
+    import { fieldMark } from './fieldMark.js';
+
     /**
-     * Pestañas del encabezado de una tarjeta (nav-tabs-custom de Velzon), con
-     * contador por pestaña: rojo para errores, amarillo para pendientes y gris
-     * para la cantidad de registros.
+     * Pestañas del encabezado de una tarjeta (nav-tabs-custom de Velzon). Junto al
+     * nombre, la marca «!» (`fieldMark`): roja con errores de validación y
+     * amarilla con pendientes; luego la marca de la pestaña y la cantidad de
+     * registros en gris.
      *
      * Las que caben en el ancho disponible se ven normales; las que no, se
      * agrupan en una última pestaña «Más (n)» que abre un menú con las ocultas.
@@ -21,9 +24,9 @@
             /** Clave de la pestaña activa (`v-model`). */
             modelValue: { type: String, default: null },
             /**
-             * `[{ key, label, icon?, errors?, warning?, count?, disabled?, removable? }]`.
-             * `errors` y `count` se pintan solo si son mayores que cero; `warning`,
-             * si trae valor.
+             * `[{ key, label, icon?, errors?, pending?, warning?, count?, disabled?, removable? }]`.
+             * `errors`, `pending` y `count` se pintan solo si son mayores que cero;
+             * `warning`, si trae valor.
              */
             tabs: { type: Array, required: true },
         },
@@ -36,18 +39,23 @@
             };
         },
         computed: {
+            /** Pestañas con su marca de errores o pendientes. */
+            items() {
+                return this.tabs.map((tab) => ({ ...tab, mark: fieldMark(tab) }));
+            },
             visibleTabs() {
-                return this.tabs.slice(0, this.visibleCount);
+                return this.items.slice(0, this.visibleCount);
             },
             hiddenTabs() {
-                return this.tabs.slice(this.visibleCount);
+                return this.items.slice(this.visibleCount);
             },
             activeHiddenTab() {
                 return this.hiddenTabs.find((tab) => tab.key === this.modelValue) ?? null;
             },
-            /** Pendientes de las ocultas, para que no se pierdan detrás de «Más». */
-            hiddenErrors() {
-                return this.hiddenTabs.reduce((total, tab) => total + (Number(tab.errors) || 0), 0);
+            /** Marca de las ocultas, para que no se pierda detrás de «Más». */
+            hiddenMark() {
+                const sum = (key) => this.hiddenTabs.reduce((total, tab) => total + (Number(tab[key]) || 0), 0);
+                return fieldMark({ errors: sum('errors'), pending: sum('pending') });
             },
         },
         watch: {
@@ -135,8 +143,15 @@
                         @click.prevent="select(tab)"
                     >
                         <i v-if="tab.icon" :class="tab.icon" class="align-bottom me-1"></i>{{ tab.label }}
-                        <span v-if="tab.errors > 0" class="badge rounded-pill bg-danger ms-1" title="Campos pendientes en esta pestaña">{{ tab.errors }}</span>
-                        <span v-else-if="tab.warning" class="badge bg-warning-subtle text-warning ms-1">{{ tab.warning }}</span>
+                        <i
+                            v-if="tab.mark"
+                            class="ri-error-warning-fill fs-16 align-middle ms-1"
+                            :class="`text-${tab.mark.tone}`"
+                            role="img"
+                            :title="tab.mark.title"
+                            :aria-label="tab.mark.title"
+                        ></i>
+                        <span v-if="tab.warning" class="badge bg-warning-subtle text-warning ms-1">{{ tab.warning }}</span>
                         <span v-else-if="tab.count > 0" class="badge bg-light text-muted ms-1">{{ tab.count }}</span>
                         <span
                             v-if="tab.removable"
@@ -162,7 +177,14 @@
                         @click.prevent="toggleMore"
                     >
                         {{ activeHiddenTab ? activeHiddenTab.label : `Más (${hiddenTabs.length})` }}
-                        <span v-if="hiddenErrors > 0" class="badge rounded-pill bg-danger ms-1" title="Campos pendientes en pestañas ocultas">{{ hiddenErrors }}</span>
+                        <i
+                            v-if="hiddenMark"
+                            class="ri-error-warning-fill fs-16 align-middle ms-1"
+                            :class="`text-${hiddenMark.tone}`"
+                            role="img"
+                            :title="`${hiddenMark.title} en pestañas ocultas`"
+                            :aria-label="`${hiddenMark.title} en pestañas ocultas`"
+                        ></i>
                     </a>
                     <div class="dropdown-menu dropdown-menu-end" :class="{ show: moreOpen }">
                         <a
@@ -175,7 +197,7 @@
                         >
                             <i v-if="tab.icon" :class="tab.icon" class="align-bottom me-1"></i>
                             <span class="flex-grow-1">{{ tab.label }}</span>
-                            <span v-if="tab.errors > 0" class="badge rounded-pill bg-danger ms-2">{{ tab.errors }}</span>
+                            <i v-if="tab.mark" class="ri-error-warning-fill fs-16 ms-2" :class="`text-${tab.mark.tone}`" role="img" :title="tab.mark.title" :aria-label="tab.mark.title"></i>
                             <span v-else-if="tab.count > 0" class="badge bg-light text-muted ms-2">{{ tab.count }}</span>
                             <span
                                 v-if="tab.removable"
@@ -192,17 +214,17 @@
 
             <!-- Copia invisible para medir el ancho real de cada pestaña -->
             <ul ref="measurer" class="nav nav-tabs-custom flex-nowrap tab-nav__measurer" aria-hidden="true">
-                <li v-for="tab in tabs" :key="tab.key" class="nav-item" data-measure-tab>
+                <li v-for="tab in items" :key="tab.key" class="nav-item" data-measure-tab>
                     <span class="nav-link">
                         <i v-if="tab.icon" :class="tab.icon" class="align-bottom me-1"></i>{{ tab.label }}
-                        <span v-if="tab.errors > 0" class="badge rounded-pill bg-danger ms-1">{{ tab.errors }}</span>
-                        <span v-else-if="tab.warning" class="badge ms-1">{{ tab.warning }}</span>
+                        <i v-if="tab.mark" class="ri-error-warning-fill fs-16 align-middle ms-1"></i>
+                        <span v-if="tab.warning" class="badge ms-1">{{ tab.warning }}</span>
                         <span v-else-if="tab.count > 0" class="badge ms-1">{{ tab.count }}</span>
                         <span v-if="tab.removable" class="ms-2"><i class="ri-close-line"></i></span>
                     </span>
                 </li>
                 <li class="nav-item" data-measure-more>
-                    <span class="nav-link dropdown-toggle">Más ({{ tabs.length }}) <span class="badge ms-1">00</span></span>
+                    <span class="nav-link dropdown-toggle">Más ({{ tabs.length }}) <i class="ri-error-warning-fill fs-16 align-middle ms-1"></i></span>
                 </li>
             </ul>
         </div>

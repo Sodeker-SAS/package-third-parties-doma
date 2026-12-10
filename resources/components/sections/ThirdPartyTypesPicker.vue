@@ -30,6 +30,8 @@
             selectedIds: { type: Array, default: () => [] },
             /** Pestañas que abre un tipo: `(type) => [{ code, name }]`. */
             tabsOf: { type: Function, required: true },
+            /** Ids (texto) que el tercero ya tenía y no se quitan: sin X y su casilla fija. */
+            lockedIds: { type: Array, default: () => [] },
             disabled: { type: Boolean, default: false },
             invalid: { type: Boolean, default: false },
         },
@@ -129,7 +131,7 @@
         <span v-for="type in selectedTypes" :key="type.id" class="badge bg-primary-subtle text-primary d-inline-flex align-items-center gap-1">
             {{ type.description }}
             <button
-                v-if="!disabled"
+                v-if="!disabled && !lockedIds.includes(String(type.id))"
                 type="button"
                 class="third-party-types-picker__remove btn btn-link p-0 text-primary lh-1"
                 :title="`Quitar ${type.description}`"
@@ -177,6 +179,7 @@
                         class="form-check-input flex-shrink-0 mt-1"
                         type="checkbox"
                         :checked="row.checked"
+                        :disabled="row.checked && lockedIds.includes(String(row.type.id))"
                         @change="$emit('toggle', row.type, $event)"
                     >
                     <span class="third-party-types-picker__option">
