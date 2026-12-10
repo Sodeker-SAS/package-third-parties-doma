@@ -29,6 +29,8 @@
             /** Formularios con catálogo de documentos que aplican al tercero. */
             forms: { type: Array, default: () => [] },
             disabled: { type: Boolean, default: false },
+            /** Los documentos guardados no se quitan (sin el permiso de editar); los nuevos sí. */
+            protectSaved: { type: Boolean, default: false },
         },
         data() {
             return {
@@ -105,6 +107,7 @@
                 this.editingUid = null;
             },
             remove(document) {
+                if (this.protectSaved && !document.pending) return;
                 const documents = this.state.documents.filter((item) => (item.uid ?? item.uuid) !== document.key);
                 const removed = document.pending ? this.state.removed : [...this.state.removed, document.uuid];
                 this.update({ documents, removed });
@@ -187,7 +190,7 @@
                     <button v-if="document.pending && hasCatalog" type="button" class="btn btn-ghost-primary btn-icon btn-sm" :disabled="disabled" title="Clasificar" aria-label="Clasificar" @click="classify(document)">
                         <i class="ri-price-tag-3-line fs-16"></i>
                     </button>
-                    <button type="button" class="btn btn-ghost-danger btn-icon btn-sm" :disabled="disabled" title="Quitar documento" aria-label="Quitar documento" @click="remove(document)">
+                    <button v-if="document.pending || !protectSaved" type="button" class="btn btn-ghost-danger btn-icon btn-sm" :disabled="disabled" title="Quitar documento" aria-label="Quitar documento" @click="remove(document)">
                         <i class="ri-delete-bin-5-line fs-16"></i>
                     </button>
                 </div>
