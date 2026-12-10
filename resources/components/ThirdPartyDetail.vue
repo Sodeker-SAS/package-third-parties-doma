@@ -4,7 +4,7 @@
         isBlank,
         thirdPartyStatus,
         vatResponsibilityLabel,
-        thirdPartyInitials,
+        thirdPartyAvatarInitials,
         identificationWithDv,
         thirdPartyTypeList,
         phoneWithCode,
@@ -106,7 +106,7 @@
                     .sort((a, b) => (a.label === 'Sin Clasificar') - (b.label === 'Sin Clasificar') || a.label.localeCompare(b.label, 'es'));
             },
             initials() {
-                return thirdPartyInitials(this.t.fullName);
+                return thirdPartyAvatarInitials(this.t);
             },
             status() {
                 return thirdPartyStatus(this.t.status);
