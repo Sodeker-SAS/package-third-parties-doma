@@ -18,7 +18,7 @@ final readonly class ThirdPartyAttachmentDTO
         public ?string $typeCode,
         public ?string $description,
         public string $name,
-        public string $url,
+        public ?string $url,
         public float $size,
         public string $extension,
         public ?string $issuedAt,
@@ -27,7 +27,8 @@ final readonly class ThirdPartyAttachmentDTO
         public ?string $createdAt,
     ) {}
 
-    public static function fromDomain(ThirdPartyAttachment $p): self
+    /** `url` es la dirección para verlo, armada al leer (no se guarda). */
+    public static function fromDomain(ThirdPartyAttachment $p, ?string $url): self
     {
         return new self(
             id: $p->id(),
@@ -39,7 +40,7 @@ final readonly class ThirdPartyAttachmentDTO
             typeCode: $p->typeCode(),
             description: $p->description(),
             name: $p->name(),
-            url: $p->url(),
+            url: $url,
             size: $p->size(),
             extension: $p->extension(),
             issuedAt: $p->issuedAt()?->format('Y-m-d'),

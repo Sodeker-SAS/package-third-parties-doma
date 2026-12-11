@@ -39,7 +39,7 @@ final class SaveThirdPartyAttachmentRequest extends FormRequest
                 'required',
                 'file',
                 "max:{$maxKb}",
-                $isDocument ? null : 'mimes:jpg,jpeg,png,webp',
+                $isDocument ? null : 'mimes:jpg,jpeg,png',
             ])),
             'form_code' => ['nullable', 'string', 'max:40', 'required_with:category_code,type_code'],
             'category_code' => ['nullable', 'string', 'max:40', 'required_with:type_code'],

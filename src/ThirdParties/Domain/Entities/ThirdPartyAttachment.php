@@ -10,6 +10,11 @@ use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\ThirdPartyAttachmentKi
  * Adjunto del tercero base: foto, firma o documento. Un documento puede llevar la
  * clasificación del catálogo del formulario que lo pide (formulario, categoría y
  * tipo) y su vigencia (expedición y vencimiento).
+ *
+ * El archivo lo guarda `sodeker/laravel-attachments`: `url` es la clave del objeto,
+ * `storageLocation` dónde quedó (`local:public`, un bucket…) y `storageApp` la app
+ * que lo escribió, porque un disco local solo lo tiene esa app. Sin
+ * `storageLocation`, `url` es la dirección pública de un archivo anterior.
  */
 final class ThirdPartyAttachment
 {
@@ -25,6 +30,7 @@ final class ThirdPartyAttachment
         private string $name,
         private string $url,
         private ?string $storageLocation,
+        private ?string $storageApp,
         private float $size,
         private string $extension,
         private ?\DateTimeImmutable $issuedAt,
@@ -47,6 +53,8 @@ final class ThirdPartyAttachment
         ?string $description,
         string $name,
         string $url,
+        ?string $storageLocation,
+        ?string $storageApp,
         float $size,
         string $extension,
         ?\DateTimeImmutable $issuedAt,
@@ -71,7 +79,8 @@ final class ThirdPartyAttachment
             description: $description,
             name: $name,
             url: $url,
-            storageLocation: null,
+            storageLocation: $storageLocation,
+            storageApp: $storageApp,
             size: $size,
             extension: $extension,
             issuedAt: $issuedAt,
@@ -124,10 +133,16 @@ final class ThirdPartyAttachment
         return $this->description;
     }
 
-    /** Destino del archivo cuando lo guardó otra app con su disco; null si `url` es pública. */
+    /** Dónde quedó el archivo (`driver:destino`); null si `url` es la dirección pública. */
     public function storageLocation(): ?string
     {
         return $this->storageLocation;
+    }
+
+    /** App que escribió el archivo (slug); null en los adjuntos anteriores. */
+    public function storageApp(): ?string
+    {
+        return $this->storageApp;
     }
 
     public function name(): string

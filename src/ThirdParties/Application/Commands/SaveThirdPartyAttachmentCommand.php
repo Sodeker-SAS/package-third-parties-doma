@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace Sodeker\ThirdParties\ThirdParties\Application\Commands;
 
+use Sodeker\Attachments\Domain\ValueObjects\AttachmentBinary;
+
 /**
- * Guarda un adjunto del tercero ya subido al disco. `kind`: `document`, `avatar`
- * o `signature`; la clasificación (`formCode`, `categoryCode`, `typeCode`) y las
- * fechas (`AAAA-MM-DD`) solo aplican a documentos.
+ * Guarda un adjunto del tercero. `file` es el contenido (en HTTP lo arma
+ * `UploadedFileAttachmentFactory`); `kind`: `document`, `avatar` o `signature`. La
+ * clasificación (`formCode`, `categoryCode`, `typeCode`) y las fechas
+ * (`AAAA-MM-DD`) solo aplican a documentos.
  */
 final readonly class SaveThirdPartyAttachmentCommand
 {
     public function __construct(
         public int $thirdPartyId,
-        public string $name,
-        public string $url,
-        public float $size,
-        public string $extension,
+        public AttachmentBinary $file,
         public string $actorUuid,
         public string $kind = 'document',
         public ?string $formCode = null,

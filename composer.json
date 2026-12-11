@@ -4,9 +4,17 @@
     "type": "library",
     "license": "proprietary",
     "keywords": ["sodeker", "doma", "laravel", "vue", "terceros"],
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "git@github.com:Sodeker-SAS/package-laravel-attachements.git",
+            "no-api": true
+        }
+    ],
     "require": {
         "php": "^8.2",
-        "laravel/framework": "^12.0"
+        "laravel/framework": "^12.0",
+        "sodeker/laravel-attachments": "^1.3"
     },
     "require-dev": {
         "laravel/pint": "^1.13",

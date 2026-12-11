@@ -6,20 +6,26 @@ namespace Sodeker\ThirdParties\ThirdParties;
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Sodeker\Attachments\Contracts\AttachmentStoragePort;
 use Sodeker\ThirdParties\Catalog\Contracts\ResolveThirdPartyFormsContract;
 use Sodeker\ThirdParties\Support\Search\SearchRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\CreateThirdPartiesFromCatalogHandler;
+use Sodeker\ThirdParties\ThirdParties\Application\Handlers\SaveThirdPartyAttachmentHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\UpdateThirdPartiesFromCatalogHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\AccountsListThirdPartyVoucherDetailsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ApplyThirdPartyUpdateService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\AutocompleteThirdPartiesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\CreateThirdPartiesFromCatalogService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\DeleteThirdPartyAttachmentService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\GetThirdPartyEmailsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartiesLookupService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartyAttachmentsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartyEmailsLinksService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartyFormCatalogsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\MatchThirdPartyEmailsLinksRowService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\ResolveThirdPartyAttachmentUrlService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ResolveThirdPartyWebFormRulesService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyAttachmentService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SaveThirdPartyExtensionsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\SearchThirdPartyOptionsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\StoreThirdPartyFromPreparedService;
@@ -32,12 +38,16 @@ use Sodeker\ThirdParties\ThirdParties\Application\Services\UnifyThirdPartyProces
 use Sodeker\ThirdParties\ThirdParties\Application\Services\UpdateThirdPartiesFromCatalogService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateThirdPartiesFromCatalogService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateThirdPartiesUpdateFromCatalogService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateThirdPartyDocumentClassificationService;
 use Sodeker\ThirdParties\ThirdParties\Contracts\CreateThirdPartiesFromCatalogContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\DeleteThirdPartyAttachmentContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\GetThirdPartyEmailsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartiesContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartyAttachmentsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartyEmailsLinksContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartyFormCatalogsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\MatchThirdPartyEmailsLinksRowContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\SaveThirdPartyAttachmentContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\SaveThirdPartyExtensionsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\SearchThirdPartyOptionsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyAccountReceivablesContract;
@@ -53,6 +63,7 @@ use Sodeker\ThirdParties\ThirdParties\Contracts\UpdateThirdPartiesFromCatalogCon
 use Sodeker\ThirdParties\ThirdParties\Contracts\ValidateThirdPartiesFromCatalogContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ValidateThirdPartiesUpdateFromCatalogContract;
 use Sodeker\ThirdParties\ThirdParties\Domain\Gateways\ModulePermissionGatewayInterface;
+use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\AppBaseUrlRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\EmailRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\LegislationTypeRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\SharedCatalogRepositoryInterface;
@@ -74,6 +85,7 @@ use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\Eloqu
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\EloquentThirdPartyEmailsRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\EloquentThirdPartyRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\EloquentThirdPartyTypesLinksRepository;
+use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\LandlordAppBaseUrlRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryEmailRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QuerySharedCatalogRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyAddressRepository;
@@ -81,7 +93,6 @@ use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\Query
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyUsageRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Gateways\DenyAllModulePermissionGateway;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ThirdPartyWebController;
-use Sodeker\ThirdParties\ThirdParties\Infrastructure\Storage\ThirdPartyAttachmentFileStorage;
 
 /**
  * Módulo ThirdParties: el tercero base. Datos de identificación, contacto,
@@ -158,9 +169,27 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
         ));
 
         // Servicios con dependencias explícitas.
-        $this->app->bind(ThirdPartyAttachmentFileStorage::class, static fn ($app): ThirdPartyAttachmentFileStorage => new ThirdPartyAttachmentFileStorage(
-            (string) $app['config']->get('doma-third-parties.disk', 'public'),
+        // Adjuntos: el archivo lo guarda `sodeker/laravel-attachments` por app y
+        // empresa; la fila, el paquete en `shd_third_party_attachments`.
+        $this->app->scoped(AppBaseUrlRepositoryInterface::class, static fn ($app): LandlordAppBaseUrlRepository => new LandlordAppBaseUrlRepository(
+            (string) $app['config']->get('doma-third-parties.connections.landlord', 'landlord'),
         ));
+        $this->app->bind(ResolveThirdPartyAttachmentUrlService::class, static fn ($app): ResolveThirdPartyAttachmentUrlService => new ResolveThirdPartyAttachmentUrlService(
+            $app->make(AttachmentStoragePort::class),
+            $app->make(AppBaseUrlRepositoryInterface::class),
+            (string) $app['config']->get('doma-third-parties.app', 'suite'),
+        ));
+        $this->app->bind(SaveThirdPartyAttachmentHandler::class, static fn ($app): SaveThirdPartyAttachmentHandler => new SaveThirdPartyAttachmentHandler(
+            $app->make(ThirdPartyAttachmentRepositoryInterface::class),
+            $app->make(AttachmentStoragePort::class),
+            $app->make(ValidateThirdPartyDocumentClassificationService::class),
+            $app->make(ResolveThirdPartyAttachmentUrlService::class),
+            (string) $app['config']->get('doma-third-parties.app', 'suite'),
+            (string) $app['config']->get('doma-third-parties.connections.tenant', 'tenant'),
+        ));
+        $this->app->bind(SaveThirdPartyAttachmentContract::class, SaveThirdPartyAttachmentService::class);
+        $this->app->bind(ListThirdPartyAttachmentsContract::class, ListThirdPartyAttachmentsService::class);
+        $this->app->bind(DeleteThirdPartyAttachmentContract::class, DeleteThirdPartyAttachmentService::class);
         $this->app->bind(ResolveThirdPartyWebFormRulesService::class, static fn ($app): ResolveThirdPartyWebFormRulesService => new ResolveThirdPartyWebFormRulesService(
             $app->make(ResolveThirdPartyFormsContract::class),
             $app->make(SharedCatalogRepositoryInterface::class),

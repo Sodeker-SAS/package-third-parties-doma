@@ -7,8 +7,7 @@ namespace Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Rules;
 use Closure;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
-use Sodeker\ThirdParties\Catalog\Application\DTOs\ThirdPartyFormDTO;
-use Sodeker\ThirdParties\Catalog\Contracts\ListApplicableThirdPartyFormsContract;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateThirdPartyDocumentClassificationService;
 
 /**
  * La clasificación de un documento (formulario, categoría y tipo) existe en el
@@ -19,7 +18,7 @@ final class ThirdPartyDocumentClassificationRule implements DataAwareRule, Valid
     /** @var array<string, mixed> */
     private array $data = [];
 
-    public function __construct(private ListApplicableThirdPartyFormsContract $forms) {}
+    public function __construct(private readonly ValidateThirdPartyDocumentClassificationService $classification) {}
 
     public function setData(array $data): static
     {
@@ -30,14 +29,10 @@ final class ThirdPartyDocumentClassificationRule implements DataAwareRule, Valid
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $formCode = (string) ($this->data['form_code'] ?? '');
-        $categoryCode = (string) ($this->data['category_code'] ?? '');
+        $formCode = isset($this->data['form_code']) ? (string) $this->data['form_code'] : null;
+        $categoryCode = isset($this->data['category_code']) ? (string) $this->data['category_code'] : null;
 
-        $form = current(array_filter($this->forms->execute(), static fn (ThirdPartyFormDTO $item): bool => $item->code === $formCode)) ?: null;
-        $category = $form ? current(array_filter($form->documentCategories, static fn (array $item): bool => $item['code'] === $categoryCode)) : null;
-        $type = $category ? current(array_filter($category['types'], static fn (array $item): bool => $item['code'] === (string) $value)) : null;
-
-        if (! $type) {
+        if (! $this->classification->isValid($formCode, $categoryCode, (string) $value)) {
             $fail('El tipo de documento no existe en el catálogo de los formularios de la empresa.');
         }
     }

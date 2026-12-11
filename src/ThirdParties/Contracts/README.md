@@ -240,3 +240,91 @@ Solo lo usa FileMaker mientras migra a `/store`. Recibe un tercero en
 Cada respuesta lleva `deprecation` (aviso, reemplazo, datos que cambian y lo que
 se adaptó en ese tercero) y las cabeceras `Deprecation` y `Link`. Ninguna app de
 DOMA debe usarlo.
+
+---
+
+# Contratos ThirdParties — Adjuntos del tercero
+
+Para los módulos que arman su propia pantalla sobre el backend del paquete (por
+ejemplo, un módulo de aliados con el diseño de su app): guardan, listan y quitan la
+foto, la firma y los documentos del tercero sin montar el controlador del paquete.
+El archivo lo guarda `sodeker/laravel-attachments`; la fila queda en
+`shd_third_party_attachments`, compartida por todas las apps de la empresa.
+
+| Contrato | Implementación | Qué hace |
+| --- | --- | --- |
+| `SaveThirdPartyAttachmentContract` | `SaveThirdPartyAttachmentService` | Guarda un adjunto (documento, foto o firma) |
+| `ListThirdPartyAttachmentsContract` | `ListThirdPartyAttachmentsService` | Adjuntos vigentes del tercero, cada uno con la dirección para verlo |
+| `DeleteThirdPartyAttachmentContract` | `DeleteThirdPartyAttachmentService` | Quita un adjunto del tercero |
+
+## Firmas
+
+```php
+// Guardar
+public function execute(SaveThirdPartyAttachmentCommand $command): ThirdPartyAttachmentDTO;
+
+// Listar
+/** @return list<ThirdPartyAttachmentDTO> */
+public function execute(int $thirdPartyId): array;
+
+// Quitar
+public function execute(int $thirdPartyId, string $attachmentUuid): void;
+```
+
+`SaveThirdPartyAttachmentCommand`: `thirdPartyId`, `file` (`AttachmentBinary`; en
+HTTP lo arma `UploadedFileAttachmentFactory::fromUploadedFile()`), `actorUuid`,
+`kind` (`document`, `avatar` o `signature`) y, para documentos, `formCode`,
+`categoryCode`, `typeCode`, `description`, `issuedAt` y `expiresAt` (`AAAA-MM-DD`)
+e `isPrivate`.
+
+`ThirdPartyAttachmentDTO::toArray()`: `id`, `uuid`, `thirdPartyId`, `kind`,
+`formCode`, `categoryCode`, `typeCode`, `description`, `name`, `url`, `size` (MB),
+`extension`, `issuedAt`, `expiresAt`, `isPrivate` y `createdAt`.
+
+## Reglas
+
+- **Dónde queda el archivo:** `{ATTACHMENTS_APP_PREFIX}/{empresa}/third_parties/third_party/{tercero}/{documents|avatar|signature}/{ulid}.{ext}`,
+  en el destino que la empresa tenga en `tenant_disks` para
+  `third_parties.documents`, `third_parties.avatar` o `third_parties.signature`
+  (si no tiene, `attachments`, y si tampoco, `ATTACHMENTS_DISK`).
+- **Qué se acepta:** el tipo real del contenido y el peso los valida
+  `sodeker/laravel-attachments` (`allowed_types`, `max_size_bytes`). La foto y la
+  firma, además, solo JPG o PNG (lo valida el request del paquete).
+- **Clasificación:** un documento clasificado lleva un tipo del catálogo de los
+  formularios que aplican a la empresa; si no, `InvalidThirdPartyAttachmentException`.
+- **Foto y firma:** una sola de cada una; guardar otra retira la anterior.
+- **Consistencia:** el archivo se escribe fuera de la transacción y la fila dentro;
+  si la fila falla, el archivo se borra.
+- **Dirección (`url`):** se arma al leer y nunca se guarda. La fila guarda la clave,
+  dónde quedó (`storage_location`) y la app que lo escribió (`storage_app`,
+  `doma-third-parties.app`). Si otra app lo guardó en su disco local público, la
+  dirección es la de esa app (`apps.base_url` + `/storage/`). Los adjuntos
+  anteriores guardan su dirección pública y se muestran igual.
+- **Quitar:** borrado lógico de la fila; el archivo se conserva.
+
+## Ejemplo
+
+```php
+use Sodeker\Attachments\Infrastructure\Http\UploadedFileAttachmentFactory;
+use Sodeker\ThirdParties\ThirdParties\Application\Commands\SaveThirdPartyAttachmentCommand;
+use Sodeker\ThirdParties\ThirdParties\Contracts\SaveThirdPartyAttachmentContract;
+
+public function __construct(
+    private SaveThirdPartyAttachmentContract $attachments,
+    private UploadedFileAttachmentFactory $binaries,
+) {}
+
+$dto = $this->attachments->execute(new SaveThirdPartyAttachmentCommand(
+    thirdPartyId: $thirdPartyId,
+    file: $this->binaries->fromUploadedFile($request->file('file')),
+    actorUuid: $request->user()->uuid,
+    formCode: 'basic',
+    categoryCode: 'soportes',
+    typeCode: 'documentoIdentidad',
+));
+```
+
+En el frontend, el paquete exporta `AttachmentsSection` (la sección completa),
+`AttachmentClassifyModal` y las utilidades (`createThirdPartyAttachmentsState`,
+`documentTypeOptions`, `documentFilters`, `groupDocumentsByCategory`,
+`syncThirdPartyAttachments`…), para usarlas tal cual o como base de otro diseño.
