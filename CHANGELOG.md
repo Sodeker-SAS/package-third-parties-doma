@@ -4,15 +4,17 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
-## [Sin publicar]
+## [0.1.0] - 2026-12-11
 
-Crear sobre un tercero que ya existe, sin salir de Crear. Obliga a ajustar las apps que usan la
-tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
+Crear sobre un tercero que ya existe, sin salir de Crear, y responsabilidades solo con el código
+`O-xx` de la DIAN. Obliga a ajustar las apps que usan la tarjeta de 0.0.2. **Acción en la app:**
 
 - **Suite:** rutas `GET third-parties/identification-suggestions` y
   `GET third-parties/{uuid}/existing` con `casbin:thirdParties,create`. Quitar un adjunto pasa a
   `casbin:thirdParties,edit`. La página Crear usa `identification-suggestions-url`,
-  `selected-third-party`, `matched-third-party`, `@select-existing` y `@clear-existing`.
+  `selected-third-party`, `matched-third-party`, `@select-existing` y `@clear-existing`. Antes de
+  usar esta versión, correr las migraciones tenant que homologan `0-xx` a `O-xx` y completan las
+  maestras del perfil tributario (`tenant:migrate-all`).
 - **Iris:** rutas `employees.identificationSuggestions` y `employees.existingThirdParty` con
   `suite.permission:employees,create`. Quitar un adjunto pasa a `suite.permission:employees,edit`.
   La página del colaborador usa las mismas props que Suite.
