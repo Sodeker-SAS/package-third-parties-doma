@@ -4,6 +4,75 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.2.0] - 2026-12-11
+
+Los adjuntos del tercero se guardan con `sodeker/laravel-attachments`, por app y por empresa, y
+se clasifican todos juntos. Obliga a ajustar las apps. **Acción en la app:**
+
+- **Todas las apps:**
+  - En `composer.json`, el repositorio de `sodeker/laravel-attachments` (si no lo tienen) y
+    `"sodeker/third-parties-doma": "^0.2"`; luego
+    `composer update sodeker/third-parties-doma --with-dependencies`:
+
+    ```json
+    "repositories": [
+        { "type": "vcs", "url": "git@github.com:Sodeker-SAS/package-laravel-attachements.git", "no-api": true }
+    ]
+    ```
+
+  - En el `.env` (y `.env.example`), `ATTACHMENTS_APP_PREFIX=<slug de la app>`: sin él, los
+    archivos de todas las apps quedan bajo `app/`. La app que ya usa `sodeker/laravel-attachments`
+    no cambia nada más; la que no, revisa `ATTACHMENTS_DISK` (por defecto `public`) y que exista
+    el enlace `storage:link`.
+  - `doma-third-parties.app` toma `SSO_APP_SLUG`; en Suite, `suite`. Si la app publicó
+    `config/doma-third-parties.php`, quitar `disk` y agregar
+    `'app' => env('DOMA_THIRD_PARTIES_APP', env('SSO_APP_SLUG', 'suite'))`.
+- **Suite:** antes de usar esta versión, correr la migración tenant
+  `shared/ThirdParties/2026_12_11_120000_add_storage_app_to_shd_third_party_attachments`
+  (`tenant:migrate-all`).
+
+### Agregado
+
+- Contratos para los módulos con pantalla propia: `SaveThirdPartyAttachmentContract`,
+  `ListThirdPartyAttachmentsContract` y `DeleteThirdPartyAttachmentContract`. Ver
+  `src/ThirdParties/Contracts/README.md`.
+- Clasificar documentos en una sola vista (`AttachmentClassifyModal`): una fila por archivo con
+  Tipo Documento (un selector agrupado por categoría), Detalle, las fechas si el tipo vence y
+  Privado. Se abre al cargar archivos, con «Clasificar (n)» para los pendientes y con
+  «Clasificar» en cada uno.
+- Navegación en Adjuntos: Todos (agrupado por categoría), Sin clasificar, cada categoría,
+  Vencidos y Por vencer, con su número. Miniatura de las imágenes.
+- La ficha usa la misma sección de adjuntos, en solo lectura (`readonly`).
+- `Select2` acepta `group-field` para agrupar las opciones en `<optgroup>`.
+- Exportados: `AttachmentsSection`, `AttachmentClassifyModal`, `isImageAttachment`,
+  `documentCategoryOptions`, `documentTypeOptions`, `documentClassification`,
+  `documentCategoryKey`, `groupDocumentsByCategory`, `documentFilters`, `filterDocuments`,
+  `documentExpiryState` y `EXPIRING_SOON_DAYS`.
+
+### Cambiado
+
+- El archivo de cada adjunto queda en
+  `{app}/{empresa}/third_parties/third_party/{tercero}/{documents|avatar|signature}/`, en el
+  destino que la empresa tenga para `third_parties.<carpeta>` (o el disco por defecto). Antes
+  quedaba en `documentos/terceros/{id}` del disco `public`, sin separar por empresa.
+- Se valida el tipo real del contenido y el peso (`sodeker/laravel-attachments`). La foto y la
+  firma solo aceptan JPG o PNG (ya no WEBP).
+- La fila guarda la clave del archivo, dónde quedó y la app que lo escribió; la dirección se arma
+  al leer. Un archivo que otra app guardó en su disco local se muestra desde esa app. Los
+  adjuntos anteriores guardan su dirección y se ven igual.
+- `SaveThirdPartyAttachmentCommand` recibe el archivo (`AttachmentBinary`) en lugar del nombre,
+  la dirección y el peso; `ThirdPartyAttachmentDTO::fromDomain()` recibe la dirección.
+
+### Corregido
+
+- El contador del modal de clasificar empezaba en 2 y terminaba en «6 de 5»: ahora todos los
+  archivos se clasifican en la misma vista.
+
+### Quitado
+
+- `ThirdPartyAttachmentFileStorage`, `StoredThirdPartyFile` y la opción `doma-third-parties.disk`
+  (`DOMA_THIRD_PARTIES_DISK`).
+
 ## [0.1.0] - 2026-12-11
 
 Crear sobre un tercero que ya existe, sin salir de Crear, y responsabilidades solo con el código
