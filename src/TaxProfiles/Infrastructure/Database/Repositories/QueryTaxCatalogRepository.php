@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Sodeker\ThirdParties\TaxProfiles\Infrastructure\Database\Repositories;
 
 use Illuminate\Support\Facades\DB;
+use Sodeker\ThirdParties\Support\Catalog\UnassignedCatalogCode;
 use Sodeker\ThirdParties\TaxProfiles\Domain\Repositories\TaxCatalogRepositoryInterface;
 
 final class QueryTaxCatalogRepository implements TaxCatalogRepositoryInterface
@@ -16,7 +17,7 @@ final class QueryTaxCatalogRepository implements TaxCatalogRepositoryInterface
         return DB::connection($this->connection)->table('shd_tax_regime_types')
             ->whereNull('deleted_at')
             ->where('status', '1')
-            ->where('code', '<>', '00')
+            ->whereNotIn('code', UnassignedCatalogCode::VALUES)
             ->orderBy('code')
             ->get(['id', 'code', 'description', 'category'])
             ->map(static fn (object $row): array => [

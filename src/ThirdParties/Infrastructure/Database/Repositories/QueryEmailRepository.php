@@ -16,6 +16,9 @@ use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\EmailRepositoryInterfa
  */
 final class QueryEmailRepository implements EmailRepositoryInterface
 {
+    /** Correo marcador de la importación: existe, pero nunca se ofrece en el buscador. */
+    private const UNASSIGNED_EMAIL = 'SIN ASIGNAR';
+
     public function __construct(private readonly string $connection) {}
 
     public function findOrCreate(string $description, string $actorUuid): array
@@ -81,6 +84,7 @@ final class QueryEmailRepository implements EmailRepositoryInterface
         return DB::connection($this->connection)->table('shd_emails')
             ->whereNull('deleted_at')
             ->whereRaw('LOWER(description) LIKE ?', ['%'.$term.'%'])
+            ->whereRaw('UPPER(TRIM(description)) <> ?', [self::UNASSIGNED_EMAIL])
             ->orderBy('description')
             ->limit(max(1, min($limit, 50)))
             ->get(['id', 'description', 'status'])

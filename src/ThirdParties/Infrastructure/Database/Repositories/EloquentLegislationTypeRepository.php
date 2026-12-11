@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 namespace Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories;
 
+use Sodeker\ThirdParties\Support\Catalog\UnassignedCatalogCode;
 use Sodeker\ThirdParties\Support\Search\BaseSearchRepository;
 use Sodeker\ThirdParties\ThirdParties\Domain\Entities\LegislationType as LegislationTypeEntity;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\LegislationTypeRepositoryInterface;
@@ -80,13 +81,11 @@ final class EloquentLegislationTypeRepository implements LegislationTypeReposito
 
     public function list(): array
     {
-        $legislationTypes = LegislationType::where('code', '!=', '00')->get()->map(fn ($m) => $this->toDomain($m))->all();
-        // dd($voucherTypes);
-        $total = LegislationType::count();
+        $legislationTypes = LegislationType::whereNotIn('code', UnassignedCatalogCode::VALUES)->get()->map(fn ($m) => $this->toDomain($m))->all();
 
         return [
             'data' => $legislationTypes,
-            'total' => $total,
+            'total' => count($legislationTypes),
         ];
     }
 

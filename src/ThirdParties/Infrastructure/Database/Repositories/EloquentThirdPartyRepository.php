@@ -12,6 +12,7 @@ use Sodeker\ThirdParties\Support\Search\SearchRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\Entities\ThirdParty as ThirdPartyEntity;
 use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\ThirdPartyRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\CreationSource;
+use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\ReservedThirdPartyIdentification;
 use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\ThirdPartyStatus;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Models\ThirdParty;
 
@@ -539,6 +540,7 @@ final class EloquentThirdPartyRepository extends BaseSearchRepository implements
     public function getAll(array $filters): array
     {
         $q = $this->thirdPartiesQueryWithCatalogJoins();
+        $this->excludeReservedThirdParties($q);
         $this->applyIndexFilters($q, $filters);
 
         $this->applyThirdPartyTypeFilter($q, $filters);
@@ -568,6 +570,7 @@ final class EloquentThirdPartyRepository extends BaseSearchRepository implements
         unset($filters['search']);
 
         $q = $this->thirdPartiesQueryWithCatalogJoins();
+        $this->excludeReservedThirdParties($q);
         $this->applyIndexFilters($q, $filters);
 
         $this->applyThirdPartyTypeFilter($q, $filters);
@@ -595,6 +598,14 @@ final class EloquentThirdPartyRepository extends BaseSearchRepository implements
      *
      * @param  array<string, mixed>  $filters
      */
+    /** Los terceros «Sin Asignar» y «Sin Configurar» nunca se listan (ReservedThirdPartyIdentification). */
+    private function excludeReservedThirdParties(Builder $query): void
+    {
+        $query->where(static fn (Builder $q) => $q
+            ->whereNull('shd_third_parties.identification_number')
+            ->orWhereNotIn('shd_third_parties.identification_number', ReservedThirdPartyIdentification::VALUES));
+    }
+
     private function applyIndexFilters(Builder $query, array $filters): void
     {
         $exactColumns = [

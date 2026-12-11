@@ -79,6 +79,9 @@ tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
 - La actividad CIIU se elige con `RemoteAutocompleteField`, el autocompletar de DOMA: busca desde
   dos caracteres, sin lupa, con «Seleccione Actividad CIIU». La búsqueda CIIU recibe `?q=` (y
   todavía `?search=`).
+- Los registros «Sin Asignar» de las maestras (código `0` o `00`) y los terceros reservados no se
+  listan en ningún lugar: selectores, filtros, buscadores ni el listado de terceros, incluido el
+  del API (`UnassignedCatalogCode`). Las búsquedas exactas por código sí los resuelven.
 
 ### Retirado
 
