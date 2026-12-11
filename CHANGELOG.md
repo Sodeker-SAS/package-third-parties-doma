@@ -76,11 +76,16 @@ tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
 - Las maestras del perfil tributario las crea Suite (`shd_ciiu_activities`, la categoría y la
   vigencia de `shd_tax_regime_types` y `shd_tax_regime_type_incompatibilities`). La CIIU se lee
   por revisión: si hay más de una, gana la más reciente.
+- La actividad CIIU se elige con `RemoteAutocompleteField`, el autocompletar de DOMA: busca desde
+  dos caracteres, sin lupa, con «Seleccione Actividad CIIU». La búsqueda CIIU recibe `?q=` (y
+  todavía `?search=`).
 
 ### Retirado
 
 - La tarjeta del tercero existente en `ThirdPartyForm` (`existing-third-party`,
   `existing-actions` y el evento `existing-action`). `findThirdPartyByIdentification` se mantiene.
+- `fields/AutocompleteField.vue`: la actividad CIIU usa `RemoteAutocompleteField`, el selector
+  estándar de DOMA, y ningún otro campo lo usaba.
 
 ## [0.0.2] - 2026-12-09
 
