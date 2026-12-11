@@ -906,15 +906,6 @@
                     />
                 </div>
             </template>
-            <!-- Estado: aplica a todo el tercero, a la izquierda de la firma -->
-            <template v-if="showStatus" #status>
-                <div class="text-center">
-                    <label class="form-label d-block mb-1" for="thirdPartyStatus">Estado</label>
-                    <div class="form-check form-switch form-switch-md third-party-form__status mb-0 p-0" dir="ltr">
-                        <input v-model="form.status" type="checkbox" class="form-check-input float-none m-0" id="thirdPartyStatus" role="switch" :disabled="isControlDisabled(false, 'status')">
-                    </div>
-                </div>
-            </template>
         </ThirdPartyFormHeader>
         <!-- Tercero que ya existe: el número digitado es de otro tercero, o se cargó uno -->
         <div v-if="showMatchNotice || showExistingNotice" :class="isTabs ? 'px-3 pb-3' : 'mb-3'">
@@ -1102,6 +1093,13 @@
                             </span>
                         </div>
                     </template>
+                </div>
+                <!-- Estado: en `tabs` cierra Identificación -->
+                <div v-if="showStatus && isTabs" class="d-flex align-items-center mt-3 pt-3 border-top border-top-dashed">
+                    <label class="form-check-label me-3" for="thirdPartyStatus">Estado</label>
+                    <div class="form-check form-switch form-switch-md" dir="ltr">
+                        <input v-model="form.status" type="checkbox" class="form-check-input" id="thirdPartyStatus" :disabled="isControlDisabled(false, 'status')">
+                    </div>
                 </div>
             </div>
         </div>
@@ -1336,16 +1334,6 @@
         border-bottom: 0;
         border-right: 1px solid var(--vz-border-color);
     }
-}
-
-/* Switch Estado del encabezado: centrado bajo su rótulo (sin el corrimiento de form-switch-md). */
-.third-party-form__status {
-    display: flex;
-    justify-content: center;
-}
-
-.third-party-form__status .form-check-input {
-    left: 0;
 }
 
 .third-party-form--locked {

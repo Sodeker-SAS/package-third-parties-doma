@@ -62,8 +62,6 @@ tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
   junto al nombre; en la sección, en la esquina superior derecha del ítem. La marca de la sección
   («Lectura») y la cantidad de registros siguen en la línea. Las secciones quedan un poco más
   separadas para que la marca no toque la de arriba.
-- El switch Estado pasa al encabezado, a la izquierda de la firma, con el rótulo encima, y aplica en
-  todas las pestañas. Ya no está al final de Identificación. En `sheet` no cambia.
 - Las iniciales del avatar de una persona natural son las de su primer nombre y su primer apellido,
   en el formulario y en la ficha. La razón social y el nombre libre siguen con sus dos primeras
   palabras.

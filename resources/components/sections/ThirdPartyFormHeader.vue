@@ -18,9 +18,6 @@
      * «Quitar». Las dos aceptan soltar la imagen. Cada una es única: elegir otra la
      * reemplaza al guardar y quitarla la retira. Sin `attachments` solo se ve la
      * información del tercero.
-     *
-     * El slot `status` va alineado a la derecha, a la izquierda de la firma (p. ej.
-     * el switch Estado, que aplica a todas las pestañas).
      */
     export default {
         name: 'ThirdPartyFormHeader',
@@ -171,11 +168,6 @@
                         <span v-if="!types.length" class="badge bg-light text-muted">Tercero Base</span>
                     </div>
                 </slot>
-            </div>
-
-            <!-- Estado u otra acción global, a la izquierda de la firma -->
-            <div v-if="$slots.status" class="flex-shrink-0">
-                <slot name="status" />
             </div>
 
             <!-- Firma -->
