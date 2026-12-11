@@ -11,10 +11,16 @@ namespace Sodeker\ThirdParties\ThirdParties\Application\Services;
  * /create (FileMaker) sigue enviando lo mismo y, cuando migre a /store, ya tiene
  * los datos como quedan.
  *
- * Lo único que no pasa tal cual es `taxpayer_type`: antes se ignoraba y la
- * persona se deducía del tipo de identificación. Ahora se toma si es PN o PJ (o
- * su nombre: «persona natural», «persona jurídica»); cualquier otro valor se
- * descarta y la persona queda sin determinar. Cada adaptación queda como aviso.
+ * No pasan tal cual:
+ * - `taxpayer_type`: antes se ignoraba y la persona se deducía del tipo de
+ *   identificación. Ahora se toma si es PN o PJ (o su nombre: «persona natural»,
+ *   «persona jurídica»); cualquier otro valor se descarta y la persona queda sin
+ *   determinar.
+ * - `tax_regime_types`: el catálogo usa el código de la DIAN, `O-xx` (letra O).
+ *   Solo este endpoint sigue recibiendo el `0-xx` (cero) de antes y lo traduce;
+ *   /store y los demás lo rechazan.
+ *
+ * Cada adaptación queda como aviso.
  */
 final class AdaptLegacyThirdPartyPayloadService
 {
@@ -42,11 +48,19 @@ final class AdaptLegacyThirdPartyPayloadService
             }
         }
 
-        foreach ((array) ($thirdParty['tax_regime_types'] ?? []) as $code) {
-            if (is_scalar($code) && preg_match('/^0-/', trim((string) $code)) === 1) {
-                $notices[] = 'Las responsabilidades enviadas como 0-xx se guardaron con el código de la DIAN, O-xx (por ejemplo, O-13).';
+        if (is_array($thirdParty['tax_regime_types'] ?? null)) {
+            $translated = false;
+            $payload['tax_regime_types'] = array_map(static function (mixed $code) use (&$translated): mixed {
+                if (! is_scalar($code) || preg_match('/^0-/', trim((string) $code)) !== 1) {
+                    return $code;
+                }
+                $translated = true;
 
-                break;
+                return 'O-'.substr(trim((string) $code), 2);
+            }, $thirdParty['tax_regime_types']);
+
+            if ($translated) {
+                $notices[] = 'Las responsabilidades enviadas como 0-xx se guardaron con el código de la DIAN, O-xx (por ejemplo, O-13).';
             }
         }
 

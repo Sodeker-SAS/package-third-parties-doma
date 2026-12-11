@@ -69,6 +69,13 @@ tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
   palabras.
 - Los títulos de grupo del submenú van alineados con el borde de las secciones, y desde el segundo
   llevan una línea a la derecha que lo separa del anterior.
+- Las responsabilidades solo se aceptan con el código de la DIAN, `O-xx` (Suite homologa el
+  catálogo de `0-xx` a `O-xx`): `/store`, `/update`, sus validaciones y los contratos en local
+  rechazan un `0-xx`. Solo el endpoint heredado `/create` sigue recibiéndolo, lo guarda como
+  `O-xx` y lo avisa.
+- Las maestras del perfil tributario las crea Suite (`shd_ciiu_activities`, la categoría y la
+  vigencia de `shd_tax_regime_types` y `shd_tax_regime_type_incompatibilities`). La CIIU se lee
+  por revisión: si hay más de una, gana la más reciente.
 
 ### Retirado
 

@@ -30,11 +30,10 @@ final readonly class TaxProfileAtDateDTO
         public array $missing,
     ) {}
 
+    /** Por el código de la DIAN, `O-xx`. */
     public function hasResponsibility(string $code): bool
     {
-        $normalized = strtoupper(preg_replace('/^0-/', 'O-', $code) ?? $code);
-
-        return in_array($normalized, array_column($this->responsibilities, 'code'), true);
+        return in_array(strtoupper(trim($code)), array_column($this->responsibilities, 'code'), true);
     }
 
     /** @return array<string, mixed> */

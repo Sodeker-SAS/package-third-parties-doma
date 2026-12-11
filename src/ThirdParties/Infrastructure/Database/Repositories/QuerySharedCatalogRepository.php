@@ -65,11 +65,11 @@ final class QuerySharedCatalogRepository implements SharedCatalogRepositoryInter
 
     public function taxRegimeTypeIdByCode(string $code): ?int
     {
-        // DOMA-183: la DIAN usa `O-xx` (letra O); se acepta también el `0-xx` (cero) heredado.
-        $normalized = strtoupper(trim($code));
-        $normalized = preg_replace('/^0-/', 'O-', $normalized) ?? $normalized;
+        // Solo el código de la DIAN, `O-xx` (letra O). El `0-xx` (cero) ya no existe en el catálogo:
+        // únicamente el endpoint heredado /create lo traduce antes de llegar aquí.
+        $code = strtoupper(trim($code));
 
-        return $this->id($this->table('shd_tax_regime_types')->whereRaw('UPPER(code) = ?', [$normalized]));
+        return $this->id($this->table('shd_tax_regime_types')->whereRaw('UPPER(code) = ?', [$code]));
     }
 
     public function taxRegimeTypeDescriptions(array $ids): array

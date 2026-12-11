@@ -200,7 +200,8 @@ public function execute(array $thirdParties, string $actorUuid): array;
   sin determinar. No se deduce del tipo de identificación.
 - **Perfil tributario:** IVA, legislación y responsabilidades se guardan en el
   perfil tributario. Al actualizar, si cambian, se abre una versión vigente desde
-  hoy. Las responsabilidades se aceptan como `0-xx` o `O-xx`.
+  hoy. Las responsabilidades van con el código de la DIAN, `O-xx`: un `0-xx` se
+  rechaza. Solo el endpoint heredado `/create` sigue recibiendo `0-xx`.
 
 ## Ejemplo
 

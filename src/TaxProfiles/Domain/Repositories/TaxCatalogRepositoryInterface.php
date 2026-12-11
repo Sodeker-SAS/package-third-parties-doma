@@ -13,7 +13,7 @@ interface TaxCatalogRepositoryInterface
     /** @return list<array{0: int, 1: int}> pares de responsabilidades incompatibles */
     public function incompatibilities(): array;
 
-    /** Id de una responsabilidad por código; acepta `0-xx` y `O-xx`. */
+    /** Id de una responsabilidad por su código de la DIAN, `O-xx`. */
     public function taxRegimeTypeIdByCode(string $code): ?int;
 
     /** @param list<string> $codes @return array<string, string> código → descripción */

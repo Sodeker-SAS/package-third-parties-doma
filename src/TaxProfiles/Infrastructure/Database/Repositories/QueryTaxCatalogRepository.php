@@ -39,11 +39,12 @@ final class QueryTaxCatalogRepository implements TaxCatalogRepositoryInterface
 
     public function taxRegimeTypeIdByCode(string $code): ?int
     {
-        $normalized = strtoupper(trim($code));
-        $normalized = preg_replace('/^0-/', 'O-', $normalized) ?? $normalized;
+        // Solo el código de la DIAN, `O-xx` (letra O). El `0-xx` (cero) ya no existe en el catálogo:
+        // únicamente el endpoint heredado /create lo traduce antes de llegar aquí.
+        $code = strtoupper(trim($code));
         $id = DB::connection($this->connection)->table('shd_tax_regime_types')
             ->whereNull('deleted_at')
-            ->whereRaw('UPPER(code) = ?', [$normalized])
+            ->whereRaw('UPPER(code) = ?', [$code])
             ->value('id');
 
         return $id !== null ? (int) $id : null;
@@ -55,9 +56,11 @@ final class QueryTaxCatalogRepository implements TaxCatalogRepositoryInterface
             return [];
         }
 
+        // Si el catálogo tiene más de una revisión de la CIIU, gana la más reciente.
         return DB::connection($this->connection)->table('shd_ciiu_activities')
             ->whereNull('deleted_at')
             ->whereIn('code', array_values(array_unique($codes)))
+            ->orderBy('revision')
             ->pluck('description', 'code')
             ->map(static fn ($description): string => (string) $description)
             ->all();
@@ -74,9 +77,12 @@ final class QueryTaxCatalogRepository implements TaxCatalogRepositoryInterface
                 $query->where(static fn ($q) => $q->where('code', 'like', $term.'%')->orWhereRaw('LOWER(description) LIKE ?', ['%'.mb_strtolower($term).'%']));
             })
             ->orderBy('code')
+            ->orderByDesc('revision')
             ->limit($limit)
             ->get(['code', 'description'])
+            ->unique('code')
             ->map(static fn (object $row): array => ['code' => (string) $row->code, 'description' => (string) $row->description])
+            ->values()
             ->all();
     }
 
