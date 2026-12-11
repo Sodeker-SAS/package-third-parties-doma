@@ -22,6 +22,9 @@ export const ATTACHMENT_KINDS = Object.freeze({
 /** Días antes del vencimiento en que un documento se marca «Por vencer». */
 export const EXPIRING_SOON_DAYS = 30;
 
+/** Formatos que se muestran en miniatura. */
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+
 let pendingSequence = 0;
 
 /** Estado vacío, o el de un tercero con la lista que entrega el backend. */
@@ -37,17 +40,29 @@ export function createThirdPartyAttachmentsState(list = []) {
     };
 }
 
-/** Adjunto nuevo, todavía sin subir. */
+/** El adjunto es una imagen (por su extensión). */
+export function isImageAttachment(document) {
+    return IMAGE_EXTENSIONS.includes(String(document?.extension ?? '').toLowerCase());
+}
+
+/**
+ * Adjunto nuevo, todavía sin subir. `uid` lo identifica mientras no tenga `uuid`
+ * del backend; `preview` es la miniatura local de una imagen.
+ */
 export function createPendingAttachment(file, kind = ATTACHMENT_KINDS.document, meta = {}) {
     pendingSequence += 1;
     const extension = String(file?.name ?? '').includes('.') ? String(file.name).split('.').pop().toLowerCase() : '';
+    const uid = `pending-${Date.now()}-${pendingSequence}`;
+    const image = IMAGE_EXTENSIONS.includes(extension);
     return {
-        uuid: `pending-${Date.now()}-${pendingSequence}`,
+        uid,
+        uuid: uid,
         kind,
         name: file?.name ?? '',
         size: Math.round(((file?.size ?? 0) / 1048576) * 100) / 100,
         extension,
         url: kind === ATTACHMENT_KINDS.document ? null : URL.createObjectURL(file),
+        preview: kind === ATTACHMENT_KINDS.document && image && file ? URL.createObjectURL(file) : null,
         formCode: meta.formCode ?? null,
         categoryCode: meta.categoryCode ?? null,
         typeCode: meta.typeCode ?? null,
@@ -85,7 +100,10 @@ export function documentCategoryOptions(forms = []) {
     })));
 }
 
-/** Opciones de «Tipo Documento» agrupadas como `formulario · categoría`. */
+/**
+ * Opciones de «Tipo Documento» para un solo selector agrupado por categoría (con más
+ * de un formulario, `formulario · categoría`). `id` = `formulario|categoría|tipo`.
+ */
 export function documentTypeOptions(forms = []) {
     return forms.flatMap((form) => form.categories.flatMap((category) => category.types.map((type) => ({
         id: `${form.code}|${category.code}|${type.code}`,
@@ -110,6 +128,70 @@ export function documentClassification(document, forms = []) {
         type: type?.name ?? document.typeCode,
         hasExpiration: !!type?.hasExpiration,
     };
+}
+
+/** Clave de la categoría de un documento clasificado (`formulario|categoría`), o null. */
+export function documentCategoryKey(document) {
+    return document?.typeCode ? `${document.formCode}|${document.categoryCode}` : null;
+}
+
+/**
+ * Grupos de documentos por categoría, en el orden del catálogo: primero los que
+ * faltan por clasificar y al final los que ya no están en el catálogo.
+ *
+ * @returns {{ key: string, label: string, documents: object[] }[]}
+ */
+export function groupDocumentsByCategory(documents = [], forms = []) {
+    const groups = new Map();
+    const add = (key, label, document) => {
+        if (!groups.has(key)) groups.set(key, { key, label, documents: [] });
+        groups.get(key).documents.push(document);
+    };
+
+    const unclassified = documents.filter((document) => !document.typeCode);
+    if (unclassified.length) groups.set('unclassified', { key: 'unclassified', label: 'Sin clasificar', documents: unclassified });
+
+    documentCategoryOptions(forms).forEach((category) => {
+        const items = documents.filter((document) => documentCategoryKey(document) === category.id);
+        if (items.length) groups.set(category.id, { key: category.id, label: category.description, documents: items });
+    });
+
+    documents
+        .filter((document) => document.typeCode && !groups.has(documentCategoryKey(document)))
+        .forEach((document) => add(documentCategoryKey(document), documentClassification(document, forms)?.category ?? 'Otros', document));
+
+    return Array.from(groups.values());
+}
+
+/**
+ * Filtros de la sección de adjuntos: Todos, cada categoría con documentos y, si los
+ * hay, Vencidos y Por vencer. Cada uno con su número.
+ *
+ * @returns {{ key: string, label: string, count: number, tone?: string }[]}
+ */
+export function documentFilters(documents = [], forms = [], today = new Date()) {
+    const expired = documents.filter((document) => documentExpiryState(document, today) === 'expired').length;
+    const expiring = documents.filter((document) => documentExpiryState(document, today) === 'expiring').length;
+
+    return [
+        { key: 'all', label: 'Todos', count: documents.length },
+        ...groupDocumentsByCategory(documents, forms).map((group) => ({
+            key: group.key,
+            label: group.label,
+            count: group.documents.length,
+            ...(group.key === 'unclassified' ? { tone: 'warning' } : {}),
+        })),
+        ...(expired ? [{ key: 'expired', label: 'Vencidos', count: expired, tone: 'danger' }] : []),
+        ...(expiring ? [{ key: 'expiring', label: 'Por vencer', count: expiring, tone: 'warning' }] : []),
+    ];
+}
+
+/** Documentos de un filtro de `documentFilters`. */
+export function filterDocuments(documents = [], key = 'all', today = new Date()) {
+    if (key === 'all') return documents;
+    if (key === 'expired' || key === 'expiring') return documents.filter((document) => documentExpiryState(document, today) === key);
+    if (key === 'unclassified') return documents.filter((document) => !document.typeCode);
+    return documents.filter((document) => documentCategoryKey(document) === key);
 }
 
 /** `expired`, `expiring` o null según la fecha de vencimiento. */
@@ -173,7 +255,9 @@ export async function syncThirdPartyAttachments(state, url) {
     for (const [index, item] of state.documents.entries()) {
         if (!item.pending) continue;
         const saved = await upload(item);
-        if (saved) next.documents[index] = saved;
+        if (!saved) continue;
+        if (item.preview) URL.revokeObjectURL(item.preview);
+        next.documents[index] = saved;
     }
 
     return { failed, state: next };

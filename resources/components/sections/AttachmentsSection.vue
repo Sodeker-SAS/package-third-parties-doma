@@ -4,6 +4,10 @@
         createPendingAttachment,
         documentClassification,
         documentExpiryState,
+        documentFilters,
+        filterDocuments,
+        groupDocumentsByCategory,
+        isImageAttachment,
     } from '../../utils/thirdPartyAttachments.js';
 
     /** Fecha `AAAA-MM-DD` como «05 mar 2026». */
@@ -13,11 +17,14 @@
         return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
     };
 
+    const keyOf = (document) => document.uid ?? document.uuid;
+
     /**
-     * Documentos del tercero. Se cargan en la zona de DOMA y cada uno se clasifica
-     * en un modal con el catálogo de los formularios que le aplican (categoría →
-     * tipo) y, si el tipo vence, sus fechas. Los nuevos se suben al guardar el
-     * tercero; los guardados se pueden ver y quitar.
+     * Documentos del tercero. Se cargan en la zona de DOMA y, si los formularios que
+     * le aplican tienen catálogo, se clasifican todos juntos en un modal (una fila
+     * por archivo). La lista se navega por categoría (Todos, Sin clasificar, cada
+     * categoría, Vencidos y Por vencer). Los nuevos se suben al guardar el tercero;
+     * los guardados se pueden ver y quitar. Con `readonly` solo se ven (la ficha).
      */
     export default {
         name: 'AttachmentsSection',
@@ -31,14 +38,15 @@
             disabled: { type: Boolean, default: false },
             /** Los documentos guardados no se quitan (sin el permiso de editar); los nuevos sí. */
             protectSaved: { type: Boolean, default: false },
+            /** Solo ver: sin cargar, clasificar ni quitar. */
+            readonly: { type: Boolean, default: false },
         },
         data() {
             return {
                 dragging: false,
-                /** Uids de los documentos por clasificar, en orden. */
-                queue: [],
-                queueTotal: 0,
-                editingUid: null,
+                filter: 'all',
+                /** Documentos abiertos en el modal de clasificar. */
+                classifying: [],
             };
         },
         computed: {
@@ -48,19 +56,42 @@
             documents() {
                 return this.state.documents.map((document) => ({
                     ...document,
-                    key: document.uid ?? document.uuid,
+                    key: keyOf(document),
                     classification: documentClassification(document, this.forms),
                     expiry: documentExpiryState(document),
                 }));
             },
-            editing() {
-                return this.state.documents.find((document) => (document.uid ?? document.uuid) === this.editingUid) ?? null;
-            },
-            queuePosition() {
-                return this.queueTotal - this.queue.length + 1;
-            },
             hasCatalog() {
                 return this.forms.some((form) => (form.categories ?? []).length);
+            },
+            filters() {
+                return documentFilters(this.documents, this.forms);
+            },
+            /** En Todos se agrupa por categoría; en un filtro, una sola lista. */
+            groups() {
+                if (this.filter === 'all') {
+                    const groups = groupDocumentsByCategory(this.documents, this.forms);
+                    return this.hasCatalog || groups.length > 1
+                        ? groups
+                        : [{ key: 'all', label: '', documents: this.documents }];
+                }
+                return [{ key: this.filter, label: '', documents: filterDocuments(this.documents, this.filter) }];
+            },
+            pendingUnclassified() {
+                return this.state.documents.filter((document) => document.pending && !document.typeCode);
+            },
+            classifyingDocuments() {
+                return this.classifying
+                    .map((uid) => this.state.documents.find((document) => keyOf(document) === uid))
+                    .filter(Boolean);
+            },
+            editable() {
+                return !this.readonly && !this.disabled;
+            },
+        },
+        watch: {
+            filters(filters) {
+                if (!filters.some((filter) => filter.key === this.filter)) this.filter = 'all';
             },
         },
         methods: {
@@ -68,18 +99,14 @@
                 this.$emit('update:modelValue', { ...this.state, ...patch });
             },
             pick() {
-                if (!this.disabled) this.$refs.input?.click();
+                if (this.editable) this.$refs.input?.click();
             },
             addFiles(fileList) {
                 const files = Array.from(fileList ?? []);
-                if (!files.length || this.disabled) return;
-                const added = files.map((file) => ({ ...createPendingAttachment(file), uid: `doc-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` }));
+                if (!files.length || !this.editable) return;
+                const added = files.map((file) => createPendingAttachment(file));
                 this.update({ documents: [...this.state.documents, ...added] });
-                if (this.hasCatalog) {
-                    this.queue = added.map((document) => document.uid);
-                    this.queueTotal = this.queue.length;
-                    this.editingUid = this.queue.shift();
-                }
+                if (this.hasCatalog) this.classifying = added.map(keyOf);
             },
             onFileChange(event) {
                 this.addFiles(event.target.files);
@@ -89,28 +116,29 @@
                 this.dragging = false;
                 this.addFiles(event.dataTransfer?.files);
             },
-            classify(document) {
-                this.queue = [];
-                this.queueTotal = 1;
-                this.editingUid = document.uid ?? document.uuid;
+            classify(documents) {
+                this.classifying = documents.map(keyOf);
             },
-            next() {
-                this.editingUid = this.queue.length ? this.queue.shift() : null;
+            saveClassification(rows) {
+                const byUid = new Map(rows.map((row) => [row.uid, row.values]));
+                this.update({ documents: this.state.documents.map((document) => (byUid.has(keyOf(document)) ? { ...document, ...byUid.get(keyOf(document)) } : document)) });
+                this.classifying = [];
             },
-            saveClassification(values) {
-                const documents = this.state.documents.map((document) => ((document.uid ?? document.uuid) === this.editingUid ? { ...document, ...values } : document));
-                this.update({ documents });
-                this.next();
-            },
-            closeModal() {
-                this.queue = [];
-                this.editingUid = null;
+            removeFromModal(uid) {
+                const document = this.state.documents.find((item) => keyOf(item) === uid);
+                this.classifying = this.classifying.filter((item) => item !== uid);
+                if (document) this.remove({ ...document, key: uid });
             },
             remove(document) {
-                if (this.protectSaved && !document.pending) return;
-                const documents = this.state.documents.filter((item) => (item.uid ?? item.uuid) !== document.key);
+                if (this.readonly || (this.protectSaved && !document.pending)) return;
+                if (document.preview) URL.revokeObjectURL(document.preview);
+                const documents = this.state.documents.filter((item) => keyOf(item) !== document.key);
                 const removed = document.pending ? this.state.removed : [...this.state.removed, document.uuid];
                 this.update({ documents, removed });
+            },
+            thumbnail(document) {
+                if (!isImageAttachment(document)) return null;
+                return document.preview ?? (document.pending ? null : document.url ?? null);
             },
             sizeLabel(size) {
                 const value = Number(size) || 0;
@@ -124,6 +152,12 @@
                 if (['doc', 'docx'].includes(ext)) return 'ri-file-word-2-line text-primary';
                 return 'ri-file-text-line text-muted';
             },
+            filterClass(filter) {
+                if (filter.key === this.filter) return 'btn-primary';
+                if (filter.tone === 'danger') return 'btn-soft-danger';
+                if (filter.tone === 'warning') return 'btn-soft-warning';
+                return 'btn-light';
+            },
             formatDate,
         },
     };
@@ -131,19 +165,23 @@
 
 <template>
     <div>
-        <div class="d-flex align-items-center mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <h6 class="text-uppercase fs-11 fw-semibold text-muted mb-0 flex-grow-1">
                 Documentos<span v-if="documents.length" class="badge bg-light text-muted ms-2">{{ documents.length }}</span>
             </h6>
-            <button type="button" class="btn btn-soft-primary btn-sm" :disabled="disabled" @click="pick">
+            <button v-if="editable && hasCatalog && pendingUnclassified.length" type="button" class="btn btn-soft-warning btn-sm" @click="classify(pendingUnclassified)">
+                <i class="ri-price-tag-3-line align-bottom me-1"></i>Clasificar ({{ pendingUnclassified.length }})
+            </button>
+            <button v-if="!readonly" type="button" class="btn btn-soft-primary btn-sm" :disabled="disabled" @click="pick">
                 <i class="ri-upload-2-line align-bottom me-1"></i>Subir Documentos
             </button>
         </div>
 
-        <!-- Zona de carga (la misma de DOMA) -->
+        <!-- Zona de carga (la misma de DOMA): amplia sin documentos, una franja con ellos -->
         <div
+            v-if="!readonly"
             class="attachments-section__drop position-relative d-flex align-items-center justify-content-center border border-dashed border-primary rounded mb-3"
-            :class="{ 'bg-primary-subtle': dragging, 'opacity-50': disabled }"
+            :class="{ 'bg-primary-subtle': dragging, 'opacity-50': disabled, 'attachments-section__drop--empty': !documents.length }"
             role="button"
             tabindex="0"
             @click="pick"
@@ -159,63 +197,95 @@
             <input ref="input" type="file" class="d-none" multiple @change="onFileChange">
         </div>
 
-        <div v-if="documents.length" class="vstack gap-2">
-            <div v-for="document in documents" :key="document.key" class="border rounded p-3 d-flex align-items-center gap-3">
-                <div class="avatar-sm flex-shrink-0">
-                    <div class="avatar-title bg-light rounded fs-20"><i :class="icon(document.extension)"></i></div>
-                </div>
-                <div class="flex-grow-1 min-w-0">
-                    <p class="fw-medium mb-1 text-truncate">
-                        <template v-if="document.classification">{{ document.classification.type }}</template>
-                        <template v-else>{{ document.name }}</template>
-                    </p>
-                    <p class="text-muted fs-12 mb-0 text-truncate">
-                        <template v-if="document.classification">{{ document.classification.category }} · </template>
-                        <template v-if="document.classification || document.description">{{ document.description || document.name }} · </template>
-                        {{ sizeLabel(document.size) }}
-                        <template v-if="document.expiresAt"> · Vence {{ formatDate(document.expiresAt) }}</template>
-                    </p>
-                </div>
-                <div class="d-flex flex-wrap align-items-center justify-content-end gap-1">
-                    <span v-if="document.pending" class="badge bg-info-subtle text-info">Por subir</span>
-                    <span v-if="!document.classification && hasCatalog" class="badge bg-warning-subtle text-warning">Sin clasificar</span>
-                    <span v-if="document.expiry === 'expired'" class="badge bg-danger-subtle text-danger">Vencido</span>
-                    <span v-else-if="document.expiry === 'expiring'" class="badge bg-warning-subtle text-warning">Por vencer</span>
-                    <span v-if="document.isPrivate" class="badge bg-light text-muted"><i class="ri-lock-line align-bottom"></i> Privado</span>
-                </div>
-                <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                    <a v-if="document.url && !document.pending" :href="document.url" target="_blank" rel="noopener" class="btn btn-ghost-primary btn-icon btn-sm" title="Ver documento" aria-label="Ver documento">
-                        <i class="ri-eye-line fs-16"></i>
-                    </a>
-                    <button v-if="document.pending && hasCatalog" type="button" class="btn btn-ghost-primary btn-icon btn-sm" :disabled="disabled" title="Clasificar" aria-label="Clasificar" @click="classify(document)">
-                        <i class="ri-price-tag-3-line fs-16"></i>
-                    </button>
-                    <button v-if="document.pending || !protectSaved" type="button" class="btn btn-ghost-danger btn-icon btn-sm" :disabled="disabled" title="Quitar documento" aria-label="Quitar documento" @click="remove(document)">
-                        <i class="ri-delete-bin-5-line fs-16"></i>
-                    </button>
-                </div>
-            </div>
+        <!-- Navegación por categoría -->
+        <div v-if="filters.length > 2" class="d-flex flex-wrap gap-1 mb-3" role="tablist" aria-label="Filtrar documentos">
+            <button
+                v-for="item in filters"
+                :key="item.key"
+                type="button"
+                role="tab"
+                class="btn btn-sm rounded-pill"
+                :class="filterClass(item)"
+                :aria-selected="item.key === filter"
+                @click="filter = item.key"
+            >
+                {{ item.label }}<span class="badge ms-1" :class="item.key === filter ? 'bg-white text-primary' : 'bg-body text-muted'">{{ item.count }}</span>
+            </button>
         </div>
+
+        <template v-if="documents.length">
+            <template v-for="(group, index) in groups" :key="group.key">
+                <h6 v-if="group.label" class="text-uppercase fs-11 fw-semibold mb-2" :class="[index ? 'mt-3' : '', group.key === 'unclassified' ? 'text-warning' : 'text-muted']">
+                    {{ group.label }}<span class="fw-normal ms-1">({{ group.documents.length }})</span>
+                </h6>
+                <div class="list-group">
+                    <div v-for="document in group.documents" :key="document.key" class="list-group-item d-flex align-items-center gap-3 py-2">
+                        <img v-if="thumbnail(document)" :src="thumbnail(document)" alt="" class="attachments-section__thumb rounded border flex-shrink-0">
+                        <div v-else class="avatar-xs flex-shrink-0">
+                            <div class="avatar-title bg-light rounded fs-16"><i :class="icon(document.extension)"></i></div>
+                        </div>
+                        <div class="flex-grow-1 min-w-0">
+                            <p class="fw-medium mb-0 text-truncate">
+                                {{ document.classification ? document.classification.type : document.name }}
+                            </p>
+                            <p class="text-muted fs-12 mb-0 text-truncate">
+                                <template v-if="document.description">{{ document.description }} · </template>
+                                <template v-if="document.classification">{{ document.name }} · </template>
+                                {{ sizeLabel(document.size) }}
+                                <template v-if="document.expiresAt"> · Vence {{ formatDate(document.expiresAt) }}</template>
+                            </p>
+                        </div>
+                        <div class="d-none d-sm-flex flex-wrap align-items-center justify-content-end gap-1">
+                            <span v-if="document.pending" class="badge bg-info-subtle text-info">Por subir</span>
+                            <span v-if="document.expiry === 'expired'" class="badge bg-danger-subtle text-danger">Vencido</span>
+                            <span v-else-if="document.expiry === 'expiring'" class="badge bg-warning-subtle text-warning">Por vencer</span>
+                            <span v-if="document.isPrivate" class="badge bg-light text-muted"><i class="ri-lock-line align-bottom"></i> Privado</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                            <a v-if="document.url && !document.pending" :href="document.url" target="_blank" rel="noopener" class="btn btn-ghost-primary btn-icon btn-sm" title="Ver documento" aria-label="Ver documento">
+                                <i class="ri-eye-line fs-16"></i>
+                            </a>
+                            <button v-if="editable && document.pending && hasCatalog" type="button" class="btn btn-ghost-primary btn-icon btn-sm" title="Clasificar" aria-label="Clasificar" @click="classify([document])">
+                                <i class="ri-price-tag-3-line fs-16"></i>
+                            </button>
+                            <button v-if="!readonly && (document.pending || !protectSaved)" type="button" class="btn btn-ghost-danger btn-icon btn-sm" :disabled="disabled" title="Quitar documento" aria-label="Quitar documento" @click="remove(document)">
+                                <i class="ri-delete-bin-5-line fs-16"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+            <p v-if="!groups.some((group) => group.documents.length)" class="text-center text-muted py-3 mb-0">Sin documentos.</p>
+        </template>
         <div v-else class="text-center text-muted py-3">
             <i class="ri-file-list-3-line fs-36 d-block mb-1"></i>Sin documentos.
         </div>
 
         <AttachmentClassifyModal
-            :document="editing"
+            v-if="!readonly"
+            :documents="classifyingDocuments"
             :forms="forms"
-            :position="queuePosition"
-            :total="queueTotal"
             @save="saveClassification"
-            @skip="next"
-            @close="closeModal"
+            @remove="removeFromModal"
+            @close="classifying = []"
         />
     </div>
 </template>
 
 <style scoped>
 .attachments-section__drop {
-    min-height: 4.5rem;
+    min-height: 2.75rem;
     cursor: pointer;
     transition: background-color 0.15s ease;
+}
+
+.attachments-section__drop--empty {
+    min-height: 6rem;
+}
+
+.attachments-section__thumb {
+    width: 2rem;
+    height: 2rem;
+    object-fit: cover;
 }
 </style>

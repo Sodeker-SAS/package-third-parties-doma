@@ -1,186 +1,191 @@
 <script>
     import Select2 from '../fields/Select2.vue';
     import DateField from '../fields/DateField.vue';
-    import { documentCategoryOptions } from '../../utils/thirdPartyAttachments.js';
+    import { documentTypeOptions, isImageAttachment } from '../../utils/thirdPartyAttachments.js';
 
     let sequence = 0;
 
+    const rowFrom = (document) => ({
+        uid: document.uid ?? document.uuid,
+        typeKey: document.typeCode ? `${document.formCode}|${document.categoryCode}|${document.typeCode}` : '',
+        description: document.description ?? '',
+        issuedAt: document.issuedAt ?? '',
+        expiresAt: document.expiresAt ?? '',
+        isPrivate: !!document.isPrivate,
+    });
+
     /**
-     * Clasificar un documento del tercero: primero la categoría, luego el tipo de
-     * esa categoría (del catálogo de los formularios que aplican), un detalle
-     * opcional y, si el tipo vence, las fechas de expedición y vencimiento.
-     * Con varios archivos nuevos se clasifican uno tras otro (`position`/`total`).
+     * Clasificar documentos del tercero en una sola vista: una fila por archivo con el
+     * tipo (un selector agrupado por categoría, del catálogo de los formularios que
+     * aplican), un detalle opcional, las fechas si el tipo vence y si es privado.
+     * Guardar aplica todas las filas; «Clasificar después» cierra sin cambios.
      */
     export default {
         name: 'AttachmentClassifyModal',
         components: { Select2, DateField },
-        emits: ['save', 'skip', 'close'],
+        emits: ['save', 'remove', 'close'],
         props: {
-            /** Documento a clasificar (pendiente de subir). */
-            document: { type: Object, default: null },
+            /** Documentos a clasificar (pendientes de subir). Vacío = cerrado. */
+            documents: { type: Array, default: () => [] },
             forms: { type: Array, default: () => [] },
-            position: { type: Number, default: 1 },
-            total: { type: Number, default: 1 },
         },
         data() {
             sequence += 1;
             return {
                 modalId: `attachment-classify-modal-${sequence}`,
-                categoryKey: '',
-                typeCode: '',
-                description: '',
-                issuedAt: '',
-                expiresAt: '',
-                isPrivate: false,
+                rows: [],
                 errors: {},
             };
         },
         computed: {
-            categories() {
-                return documentCategoryOptions(this.forms);
-            },
-            category() {
-                return this.categories.find((option) => option.id === this.categoryKey) ?? null;
+            open() {
+                return this.documents.length > 0;
             },
             types() {
-                return (this.category?.types ?? []).map((type) => ({ id: type.code, description: type.name, hasExpiration: !!type.hasExpiration }));
+                return documentTypeOptions(this.forms);
             },
-            type() {
-                return this.types.find((option) => option.id === this.typeCode) ?? null;
-            },
-            sizeLabel() {
-                const value = Number(this.document?.size) || 0;
-                return value >= 1 ? `${value.toFixed(2)} MB` : `${Math.max(1, Math.round(value * 1024))} KB`;
+            items() {
+                return this.rows
+                    .map((row) => ({ row, document: this.documents.find((document) => (document.uid ?? document.uuid) === row.uid) }))
+                    .filter((item) => item.document);
             },
         },
         watch: {
-            document: {
+            documents: {
                 immediate: true,
-                handler(document) {
-                    if (!document) return;
-                    this.categoryKey = document.typeCode ? `${document.formCode}|${document.categoryCode}` : '';
-                    this.typeCode = document.typeCode ?? '';
-                    this.description = document.description ?? '';
-                    this.issuedAt = document.issuedAt ?? '';
-                    this.expiresAt = document.expiresAt ?? '';
-                    this.isPrivate = !!document.isPrivate;
-                    this.errors = {};
+                handler(documents) {
+                    const current = new Map(this.rows.map((row) => [row.uid, row]));
+                    this.rows = documents.map((document) => current.get(document.uid ?? document.uuid) ?? rowFrom(document));
+                    if (!documents.length) this.errors = {};
                 },
-            },
-            categoryKey(next, previous) {
-                if (previous !== undefined && next !== previous && !this.types.some((type) => type.id === this.typeCode)) {
-                    this.typeCode = '';
-                }
             },
         },
         methods: {
+            typeOf(row) {
+                return this.types.find((type) => type.id === row.typeKey) ?? null;
+            },
+            clearError(uid, field) {
+                if (this.errors[uid]?.[field]) this.errors = { ...this.errors, [uid]: { ...this.errors[uid], [field]: false } };
+            },
             save() {
                 const errors = {};
-                if (this.categories.length && !this.categoryKey) errors.category = true;
-                if (this.categories.length && !this.typeCode) errors.type = true;
-                if (this.type?.hasExpiration && !this.expiresAt) errors.expiresAt = true;
-                if (this.issuedAt && this.expiresAt && this.expiresAt < this.issuedAt) errors.expiresAt = true;
+                this.rows.forEach((row) => {
+                    const type = this.typeOf(row);
+                    const rowErrors = {};
+                    if (this.types.length && !type) rowErrors.type = true;
+                    if (type?.hasExpiration && !row.expiresAt) rowErrors.expiresAt = true;
+                    if (type?.hasExpiration && row.issuedAt && row.expiresAt && row.expiresAt < row.issuedAt) rowErrors.expiresAt = true;
+                    if (Object.keys(rowErrors).length) errors[row.uid] = rowErrors;
+                });
                 this.errors = errors;
                 if (Object.keys(errors).length) return;
 
-                this.$emit('save', {
-                    formCode: this.category?.formCode ?? null,
-                    categoryCode: this.category?.categoryCode ?? null,
-                    typeCode: this.typeCode || null,
-                    description: this.description.trim() || null,
-                    issuedAt: this.type?.hasExpiration ? (this.issuedAt || null) : null,
-                    expiresAt: this.type?.hasExpiration ? (this.expiresAt || null) : null,
-                    isPrivate: this.isPrivate,
-                });
+                this.$emit('save', this.rows.map((row) => {
+                    const type = this.typeOf(row);
+                    return {
+                        uid: row.uid,
+                        values: {
+                            formCode: type?.formCode ?? null,
+                            categoryCode: type?.categoryCode ?? null,
+                            typeCode: type?.typeCode ?? null,
+                            description: row.description.trim() || null,
+                            issuedAt: type?.hasExpiration ? (row.issuedAt || null) : null,
+                            expiresAt: type?.hasExpiration ? (row.expiresAt || null) : null,
+                            isPrivate: row.isPrivate,
+                        },
+                    };
+                }));
             },
+            sizeLabel(size) {
+                const value = Number(size) || 0;
+                return value >= 1 ? `${value.toFixed(2)} MB` : `${Math.max(1, Math.round(value * 1024))} KB`;
+            },
+            icon(extension) {
+                const ext = String(extension || '').toLowerCase();
+                if (ext === 'pdf') return 'ri-file-pdf-2-line text-danger';
+                if (['xls', 'xlsx', 'csv'].includes(ext)) return 'ri-file-excel-2-line text-success';
+                if (['doc', 'docx'].includes(ext)) return 'ri-file-word-2-line text-primary';
+                return 'ri-file-text-line text-muted';
+            },
+            isImageAttachment,
         },
     };
 </script>
 
 <template>
     <Teleport to="body">
-        <template v-if="document">
+        <template v-if="open">
             <div :id="modalId" class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="`${modalId}-title`" @click.self="$emit('close')">
-                <div class="modal-dialog modal-dialog-centered modal-lg">
+                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 :id="`${modalId}-title`" class="modal-title">
-                                Clasificar Documento
-                                <span v-if="total > 1" class="text-muted fs-13 fw-normal ms-1">{{ position }} de {{ total }}</span>
+                                {{ items.length > 1 ? 'Clasificar Documentos' : 'Clasificar Documento' }}
+                                <span v-if="items.length > 1" class="badge bg-primary-subtle text-primary fs-12 align-middle ms-1">{{ items.length }}</span>
                             </h5>
                             <button type="button" class="btn-close" aria-label="Cerrar" @click="$emit('close')"></button>
                         </div>
                         <div class="modal-body">
-                            <!-- Archivo -->
-                            <div class="d-flex align-items-center gap-3 p-3 bg-light rounded mb-4">
-                                <div class="avatar-sm flex-shrink-0">
-                                    <div class="avatar-title bg-white text-primary rounded fs-20"><i class="ri-file-text-line"></i></div>
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="fw-medium mb-0 text-truncate">{{ document.name }}</p>
-                                    <p class="text-muted fs-12 mb-0">{{ sizeLabel }}<template v-if="document.extension"> · {{ String(document.extension).toUpperCase() }}</template></p>
-                                </div>
+                            <div v-if="!types.length" class="alert alert-light border mb-3">
+                                Los formularios del tercero no tienen catálogo de documentos: los archivos se guardan sin clasificar.
                             </div>
 
-                            <div v-if="!categories.length" class="alert alert-light border mb-0">
-                                Los formularios del tercero no tienen catálogo de documentos: el archivo se guarda sin clasificar.
-                            </div>
-                            <div v-else class="row g-3">
-                                <div class="col-md-6">
-                                    <label class="form-label">Categoría<span class="text-danger ms-1">*</span></label>
-                                    <Select2
-                                        v-model="categoryKey"
-                                        :options="categories"
-                                        value-field="id"
-                                        text-field="description"
-                                        placeholder="Seleccione..."
-                                        :modal-id="modalId"
-                                        :show-validation-error="!!errors.category"
-                                        @change="errors.category = false"
-                                    />
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label">Tipo Documento<span class="text-danger ms-1">*</span></label>
-                                    <!-- Sin :key: Select2 se reinicia solo cuando cambian las opciones. Recrearlo
-                                         por key deja el select fuera del DOM, porque Vue lo inserta junto al
-                                         contenedor que Select2 acaba de destruir. -->
-                                    <Select2
-                                        v-model="typeCode"
-                                        :options="types"
-                                        value-field="id"
-                                        text-field="description"
-                                        :placeholder="categoryKey ? 'Seleccione...' : 'Elija primero la categoría'"
-                                        :disabled="!categoryKey"
-                                        :modal-id="modalId"
-                                        :show-validation-error="!!errors.type"
-                                        @change="errors.type = false"
-                                    />
-                                </div>
-                                <div class="col-12">
-                                    <label class="form-label" :for="`${modalId}-description`">Detalle <span class="text-muted fw-normal">(opcional)</span></label>
-                                    <input :id="`${modalId}-description`" v-model="description" type="text" maxlength="255" class="form-control" placeholder="Ej.: número del documento o lo que identifique el archivo">
-                                </div>
-                                <template v-if="type?.hasExpiration">
-                                    <div class="col-md-6">
-                                        <label class="form-label">Fecha Expedición</label>
-                                        <DateField v-model="issuedAt" />
+                            <div class="vstack gap-3">
+                                <div v-for="({ row, document }, index) in items" :key="row.uid" class="border rounded p-3">
+                                    <!-- Archivo -->
+                                    <div class="d-flex align-items-center gap-3 mb-3">
+                                        <img v-if="isImageAttachment(document) && document.preview" :src="document.preview" alt="" class="attachment-classify__thumb rounded border flex-shrink-0">
+                                        <div v-else class="avatar-xs flex-shrink-0">
+                                            <div class="avatar-title bg-light rounded fs-16"><i :class="icon(document.extension)"></i></div>
+                                        </div>
+                                        <div class="flex-grow-1 min-w-0">
+                                            <p class="fw-medium mb-0 text-truncate">{{ document.name }}</p>
+                                            <p class="text-muted fs-12 mb-0">{{ sizeLabel(document.size) }}<template v-if="document.extension"> · {{ String(document.extension).toUpperCase() }}</template></p>
+                                        </div>
+                                        <div class="form-check form-switch mb-0 flex-shrink-0" dir="ltr" title="Solo lo ven quienes pueden ver documentos privados del tercero.">
+                                            <input :id="`${modalId}-${index}-private`" v-model="row.isPrivate" class="form-check-input" type="checkbox">
+                                            <label class="form-check-label fs-12" :for="`${modalId}-${index}-private`">Privado</label>
+                                        </div>
+                                        <button type="button" class="btn btn-ghost-danger btn-icon btn-sm flex-shrink-0" title="Quitar archivo" aria-label="Quitar archivo" @click="$emit('remove', row.uid)">
+                                            <i class="ri-close-line fs-16"></i>
+                                        </button>
                                     </div>
-                                    <div class="col-md-6">
-                                        <label class="form-label">Fecha Vencimiento<span class="text-danger ms-1">*</span></label>
-                                        <DateField v-model="expiresAt" :min="issuedAt || null" :invalid="!!errors.expiresAt" @change="errors.expiresAt = false" />
-                                    </div>
-                                </template>
-                            </div>
 
-                            <div class="form-check form-switch form-switch-md mt-4 mb-0" dir="ltr">
-                                <input :id="`${modalId}-private`" v-model="isPrivate" class="form-check-input" type="checkbox">
-                                <label class="form-check-label" :for="`${modalId}-private`">Documento privado</label>
-                                <span class="d-block text-muted fs-12">Solo lo ven quienes pueden ver documentos privados del tercero.</span>
+                                    <div class="row g-2">
+                                        <div v-if="types.length" class="col-md-6">
+                                            <label class="form-label fs-12 mb-1">Tipo Documento<span class="text-danger ms-1">*</span></label>
+                                            <Select2
+                                                v-model="row.typeKey"
+                                                :options="types"
+                                                value-field="id"
+                                                text-field="description"
+                                                group-field="group"
+                                                placeholder="Seleccione Tipo Documento"
+                                                :modal-id="modalId"
+                                                :show-validation-error="!!errors[row.uid]?.type"
+                                                @change="clearError(row.uid, 'type')"
+                                            />
+                                        </div>
+                                        <div :class="types.length ? 'col-md-6' : 'col-12'">
+                                            <label class="form-label fs-12 mb-1" :for="`${modalId}-${index}-description`">Detalle</label>
+                                            <input :id="`${modalId}-${index}-description`" v-model="row.description" type="text" maxlength="255" class="form-control" placeholder="Número o referencia del documento">
+                                        </div>
+                                        <template v-if="typeOf(row)?.hasExpiration">
+                                            <div class="col-md-6">
+                                                <label class="form-label fs-12 mb-1">Fecha Expedición</label>
+                                                <DateField v-model="row.issuedAt" />
+                                            </div>
+                                            <div class="col-md-6">
+                                                <label class="form-label fs-12 mb-1">Fecha Vencimiento<span class="text-danger ms-1">*</span></label>
+                                                <DateField v-model="row.expiresAt" :min="row.issuedAt || null" :invalid="!!errors[row.uid]?.expiresAt" @change="clearError(row.uid, 'expiresAt')" />
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         <div class="modal-footer">
-                            <button v-if="total > 1" type="button" class="btn btn-link link-secondary me-auto" @click="$emit('skip')">Clasificar después</button>
-                            <button type="button" class="btn btn-light" @click="$emit('close')">Cancelar</button>
+                            <button type="button" class="btn btn-link link-secondary me-auto" @click="$emit('close')">Clasificar después</button>
                             <button type="button" class="btn btn-primary" @click="save">
                                 <i class="ri-check-line align-bottom me-1"></i>Guardar
                             </button>
@@ -192,3 +197,11 @@
         </template>
     </Teleport>
 </template>
+
+<style scoped>
+.attachment-classify__thumb {
+    width: 2rem;
+    height: 2rem;
+    object-fit: cover;
+}
+</style>

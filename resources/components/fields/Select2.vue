@@ -36,9 +36,25 @@ export default {
 
         /** Permite renderizar HTML en las opciones (usa escapeMarkup identidad). */
         allowHtml: { type: Boolean, default: false },
+
+        /** Campo de cada opción con el nombre de su grupo: las agrupa en `<optgroup>`, en el orden en que llegan. */
+        groupField: { type: String, default: '' },
     },
 
     emits: ['update:modelValue', 'change'],
+
+    computed: {
+        optionGroups() {
+            if (!this.groupField) return []
+            const groups = new Map()
+            this.options.forEach((opt) => {
+                const label = String(opt?.[this.groupField] ?? '')
+                if (!groups.has(label)) groups.set(label, [])
+                groups.get(label).push(opt)
+            })
+            return Array.from(groups, ([label, options]) => ({ label, options }))
+        },
+    },
 
     mounted() {
         this.initSelect2()
@@ -255,14 +271,28 @@ export default {
     <select class="form-control" :id="id" :disabled="disabled" :class="{ 'select2-disabled-light': disabled }" style="width: 100%">
         <option></option>
         <option :value="0" selected v-if="allOption">Todos</option>
-        <option
-            v-for="opt in options"
-            :key="opt[valueField]"
-            :value="opt[valueField]"
-            :disabled="isOptionDisabled(opt)"
-        >
-            {{ textTemplate ? textTemplate(opt) : opt[textField] }}
-        </option>
+        <template v-if="groupField">
+            <optgroup v-for="group in optionGroups" :key="group.label" :label="group.label">
+                <option
+                    v-for="opt in group.options"
+                    :key="opt[valueField]"
+                    :value="opt[valueField]"
+                    :disabled="isOptionDisabled(opt)"
+                >
+                    {{ textTemplate ? textTemplate(opt) : opt[textField] }}
+                </option>
+            </optgroup>
+        </template>
+        <template v-else>
+            <option
+                v-for="opt in options"
+                :key="opt[valueField]"
+                :value="opt[valueField]"
+                :disabled="isOptionDisabled(opt)"
+            >
+                {{ textTemplate ? textTemplate(opt) : opt[textField] }}
+            </option>
+        </template>
     </select>
 </template>
 

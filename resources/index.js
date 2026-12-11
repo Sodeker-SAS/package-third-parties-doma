@@ -24,11 +24,25 @@ export {
     emptyThirdPartyRequirements,
     resolveThirdPartyRequirements,
 } from './utils/thirdPartyTypeRequirements.js';
+// Adjuntos: la sección completa, el modal de clasificar y las utilidades, para los
+// módulos que arman su propia pantalla sobre el backend del paquete.
+export { default as AttachmentsSection } from './components/sections/AttachmentsSection.vue';
+export { default as AttachmentClassifyModal } from './components/sections/AttachmentClassifyModal.vue';
 export {
     ATTACHMENT_KINDS,
+    EXPIRING_SOON_DAYS,
     createThirdPartyAttachmentsState,
     createPendingAttachment,
+    isImageAttachment,
     attachmentFormsFor,
+    documentCategoryOptions,
+    documentTypeOptions,
+    documentClassification,
+    documentCategoryKey,
+    groupDocumentsByCategory,
+    documentFilters,
+    filterDocuments,
+    documentExpiryState,
     hasPendingAttachmentChanges,
     syncThirdPartyAttachments,
 } from './utils/thirdPartyAttachments.js';
