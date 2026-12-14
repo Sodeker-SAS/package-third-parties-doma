@@ -130,6 +130,24 @@ export function documentClassification(document, forms = []) {
     };
 }
 
+/**
+ * Lo que impide subir los documentos nuevos, como mensaje, o null: un tipo que vence
+ * sin fecha de vencimiento, o un vencimiento anterior a la expedición. La página lo
+ * revisa antes de guardar el tercero, porque los adjuntos se suben después.
+ */
+export function pendingAttachmentsIssue(state, forms = []) {
+    for (const document of state?.documents ?? []) {
+        if (!document.pending || !document.typeCode) continue;
+        if (documentClassification(document, forms)?.hasExpiration && !document.expiresAt) {
+            return `Indique la fecha de vencimiento de ${document.name}.`;
+        }
+        if (document.issuedAt && document.expiresAt && document.expiresAt < document.issuedAt) {
+            return `La fecha de vencimiento de ${document.name} es anterior a la de expedición.`;
+        }
+    }
+    return null;
+}
+
 /** Clave de la categoría de un documento clasificado (`formulario|categoría`), o null. */
 export function documentCategoryKey(document) {
     return document?.typeCode ? `${document.formCode}|${document.categoryCode}` : null;

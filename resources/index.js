@@ -43,6 +43,7 @@ export {
     documentFilters,
     filterDocuments,
     documentExpiryState,
+    pendingAttachmentsIssue,
     hasPendingAttachmentChanges,
     syncThirdPartyAttachments,
 } from './utils/thirdPartyAttachments.js';

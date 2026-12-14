@@ -33,7 +33,7 @@
     import { ensureTaxProfile, currentResponsibilityIds, emptyTaxProfileOptions } from '../utils/thirdPartyTaxProfile.js';
     import { thirdPartyExtension, ensureThirdPartyExtensionStates, collectThirdPartyExtensionErrors } from '../utils/thirdPartyExtensions.js';
     import { collectThirdPartyRequiredFieldErrors, collectThirdPartyFormatFieldErrors } from '../utils/thirdPartyFormValidation.js';
-    import { attachmentFormsFor } from '../utils/thirdPartyAttachments.js';
+    import { attachmentFormsFor, pendingAttachmentsIssue } from '../utils/thirdPartyAttachments.js';
     import { identificationWithDv, naturalPersonInitials } from '../utils/thirdPartyDisplay.js';
 
     const { showConfirm } = useAlert();
@@ -770,6 +770,12 @@
             },
             selectSection(key) {
                 this.activeSections = { ...this.activeSections, [this.activeTab]: key };
+            },
+            /** Revisa los documentos por subir; si falta algo, abre Adjuntos y devuelve el mensaje. */
+            attachmentsIssue() {
+                const message = this.attachments ? pendingAttachmentsIssue(this.attachments, this.attachmentForms) : null;
+                if (message) this.showSection('attachments');
+                return message;
             },
             /** Abre una sección desde la página: `showSection('contact')` o `showSection('labor', 'employee')`. */
             showSection(sectionKey, tabKey = BASIC_TAB) {
