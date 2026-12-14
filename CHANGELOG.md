@@ -4,6 +4,49 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.3.0] - 2026-12-14
+
+Adjuntos con una fila por documento (clasificación y detalle en la misma fila, sin modal) y la
+zona de carga con el color de cada app. Se retira `AttachmentClassifyModal`. **Acción en la app:**
+
+- **Todas las apps:** `"sodeker/third-parties-doma": "^0.3"` y
+  `composer update sodeker/third-parties-doma`. No hay migraciones ni variables nuevas.
+- **Páginas que suben adjuntos del tercero** (las que llaman `syncThirdPartyAttachments`): antes
+  de confirmar el guardado, revisar los documentos por subir con `attachmentsIssue()` de
+  `ThirdPartyForm` (o `pendingAttachmentsIssue(state, forms)`) y no guardar si devuelve un
+  mensaje. Sin esa revisión, un documento cuya clasificación vence puede subirse sin fecha de
+  vencimiento.
+- Si la app importaba `AttachmentClassifyModal`, quitar ese uso.
+
+### Agregado
+
+- `pendingAttachmentsIssue(state, forms)` y `attachmentsIssue()` en `ThirdPartyForm`: antes de
+  guardar, un documento por subir con un tipo que vence exige su fecha de vencimiento (y que no
+  sea anterior a la expedición); si falta, se abre Adjuntos con el aviso. Las páginas que suben
+  adjuntos lo llaman antes de confirmar.
+
+### Cambiado
+
+- Adjuntos con una fila por archivo, en columnas: el archivo (ícono o miniatura, nombre, peso y
+  Por subir o Guardado), «Seleccione Clasificación» (selector agrupado por categoría), «Ingrese
+  detalles o referencias» y las acciones. El nombre conserva siempre su espacio. Si la
+  clasificación vence, la fila pide Fecha Expedición y Fecha Vencimiento debajo de la
+  clasificación y del detalle. Los guardados muestran su clasificación y su detalle sin editar.
+  En pantallas angostas, la clasificación y el detalle bajan debajo del nombre.
+- Privado es un botón de candado con tooltip; ver y privado van en gris y quitar en rojo en todas
+  las apps.
+- La zona de carga lleva el color primario de cada app: borde punteado, ícono de nube y
+  «Arrastre los archivos aquí o haga clic para seleccionarlos»; debajo, los formatos y el peso que
+  se aceptan (prop `hint`, por defecto PDF, JPG, PNG, Word, Excel o PowerPoint hasta 10 MB). Se
+  rellena con el tono suave del primario al pasar el mouse o al arrastrar.
+- Los filtros (Todos, Sin clasificar, cada categoría, Vencidos y Por vencer) aparecen desde cinco
+  documentos, sobre una lista sin grupos.
+
+### Quitado
+
+- `AttachmentClassifyModal` y su exportación: la clasificación va en la fila.
+- El botón «Más datos» (⋮) de cada fila: el detalle va en la fila y privado es un botón.
+
 ## [0.2.0] - 2026-12-11
 
 Los adjuntos del tercero se guardan con `sodeker/laravel-attachments`, por app y por empresa, y
