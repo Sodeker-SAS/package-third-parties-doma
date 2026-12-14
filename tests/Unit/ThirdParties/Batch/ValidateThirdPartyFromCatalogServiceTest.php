@@ -18,7 +18,7 @@ use Sodeker\ThirdParties\ThirdParties\Domain\Services\ValidateThirdPartyTaxRegim
  * sin las traducciones de la app.
  *
  * Catálogo: tipo '01' sin obligatorios y tipo '05' que exige dirección y correo;
- * país '249' (no Colombia); responsabilidad 'O-48'; tipo de correo '01';
+ * país '249' (no Colombia); responsabilidades '48' y 'O-13'; tipo de correo '01';
  * personas PN (1) y PJ (2).
  */
 function makeCentralThirdPartyValidator(): ValidateThirdPartyFromCatalogService
@@ -26,7 +26,7 @@ function makeCentralThirdPartyValidator(): ValidateThirdPartyFromCatalogService
     $catalogs = new FakeSharedCatalog(
         thirdPartyTypes: ['01' => 1, '05' => 5],
         countries: ['249' => 2],
-        taxRegimeTypes: ['48' => ['id' => 4, 'description' => 'Responsable de IVA']],
+        taxRegimeTypes: ['48' => ['id' => 4, 'description' => 'Responsable de IVA'], 'O-13' => ['id' => 6, 'description' => 'Gran contribuyente']],
         emailTypes: ['01' => 9],
     );
 
@@ -68,6 +68,14 @@ it('aprueba un tercero válido y devuelve los datos listos para crear', function
             'search_name' => 'Proveedor X',
             'emails' => [['emailTypeId' => 9, 'emailValue' => 'pagos@proveedor.co']],
         ]);
+});
+
+it('acepta la responsabilidad solo con el código de la DIAN, O-xx', function () {
+    $validator = makeCentralThirdPartyValidator();
+    $thirdParty = ['third_party_types' => ['01'], 'company_name' => 'Proveedor X', 'country' => '249'];
+
+    expect($validator->execute($thirdParty + ['tax_regime_types' => ['O-13']])->prepared['tax_regime_type_id'] ?? null)->toBe([6])
+        ->and($validator->execute($thirdParty + ['tax_regime_types' => ['0-13']])->errors)->toContain('Tipo de régimen no encontrado: 0-13');
 });
 
 it('junta en una sola lista los errores de reglas y de catálogo', function () {

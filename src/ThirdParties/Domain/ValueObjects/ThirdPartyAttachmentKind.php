@@ -20,6 +20,19 @@ enum ThirdPartyAttachmentKind: string
         return $this !== self::Document;
     }
 
+    /**
+     * Carpeta del adjunto dentro del tercero en el almacenamiento, y propósito con el
+     * que se busca el destino de la empresa (`third_parties.documents`…).
+     */
+    public function storageScope(): string
+    {
+        return match ($this) {
+            self::Document => 'documents',
+            self::Avatar => 'avatar',
+            self::Signature => 'signature',
+        };
+    }
+
     public static function fromNullable(?string $value): self
     {
         return self::tryFrom((string) $value) ?? self::Document;

@@ -1,22 +1,23 @@
 <script>
     import Select2 from '../fields/Select2.vue';
     import DateField from '../fields/DateField.vue';
-    import AutocompleteField from '../fields/AutocompleteField.vue';
+    import RemoteAutocompleteField from '../fields/RemoteAutocompleteField.vue';
     import { createActivity, digitsOnly, CIIU_CODE_LENGTH } from '../../utils/thirdPartyTaxProfile.js';
 
     /**
      * Actividades económicas (CIIU) del tercero: una principal vigente, la
      * secundaria y otras, con su fecha de inicio y, si terminó, la de fin. Con el
-     * catálogo CIIU cargado se busca por código o descripción; sin él se digita
-     * el código de cuatro dígitos.
+     * catálogo CIIU cargado se elige con el autocompletar de DOMA (por código o
+     * descripción, desde dos caracteres); sin él se digita el código de cuatro
+     * dígitos.
      */
     export default {
         name: 'TaxActivitiesSection',
-        components: { Select2, DateField, AutocompleteField },
+        components: { Select2, DateField, RemoteAutocompleteField },
         props: {
             form: { type: Object, required: true },
             options: { type: Object, required: true },
-            /** Ruta de búsqueda CIIU de la app (`?search=`). Sin ella, solo se digita el código. */
+            /** Ruta de búsqueda CIIU de la app (`?q=`). Sin ella, solo se digita el código. */
             searchUrl: { type: String, default: null },
             errors: { type: Object, default: () => ({}) },
             disabled: { type: Boolean, default: false },
@@ -43,9 +44,9 @@
                 row.ciiuCode = digitsOnly(row.ciiuCode, CIIU_CODE_LENGTH);
                 row.description = '';
             },
-            /** Texto de la actividad elegida: «0111 · Cultivo de cereales…». */
-            label(row) {
-                return row.ciiuCode ? [row.ciiuCode, row.description].filter(Boolean).join(' · ') : '';
+            /** La actividad guardada, para pintar su etiqueta sin volver a buscar. */
+            selected(row) {
+                return row.ciiuCode ? { code: row.ciiuCode, description: row.description || row.ciiuCode } : null;
             },
             onPick(row, item) {
                 row.description = item?.description ?? '';
@@ -71,14 +72,15 @@
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-5">
                         <label class="form-label">Actividad CIIU</label>
-                        <AutocompleteField
+                        <RemoteAutocompleteField
                             v-if="canSearch"
                             v-model="row.ciiuCode"
-                            :label="label(row)"
+                            :selected="selected(row)"
                             :url="searchUrl"
                             value-field="code"
-                            text-field="label"
-                            placeholder="Buscar por código o descripción..."
+                            primary-field="description"
+                            secondary-field="code"
+                            placeholder="Seleccione Actividad CIIU"
                             :disabled="disabled"
                             @change="onPick(row, $event)"
                         />

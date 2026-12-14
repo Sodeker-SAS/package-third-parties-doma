@@ -8,20 +8,19 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use Sodeker\ThirdParties\Catalog\Domain\Repositories\ThirdPartyTypeFormRepositoryInterface;
 use Sodeker\ThirdParties\Catalog\Domain\ValueObjects\ThirdPartyTypeForms;
+use Sodeker\ThirdParties\Support\Catalog\UnassignedCatalogCode;
 
 /** Tipos tercero de la empresa con sus módulos, formularios y obligatorios (base tenant). */
 final class QueryThirdPartyTypeFormRepository implements ThirdPartyTypeFormRepositoryInterface
 {
-    /** «Sin asignar»: tipo técnico de importaciones viejas, no se ofrece. */
-    private const UNASSIGNED_CODE = '00';
-
     public function __construct(private readonly string $connection) {}
 
     public function all(): array
     {
         $types = $this->db()->table('shd_third_party_types')
             ->whereNull('deleted_at')
-            ->where('code', '!=', self::UNASSIGNED_CODE)
+            // «Sin asignar»: tipo técnico de importaciones viejas, no se ofrece.
+            ->whereNotIn('code', UnassignedCatalogCode::VALUES)
             ->orderBy('description')
             ->get(['id', 'code', 'description', 'status']);
 

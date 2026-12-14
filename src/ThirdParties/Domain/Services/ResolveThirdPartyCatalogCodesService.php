@@ -57,7 +57,7 @@ final class ResolveThirdPartyCatalogCodesService
         return $this->remember('legislationType', $codeOrName, fn (): ?int => $this->legislationTypeRepository->findByNameOrCode($codeOrName)?->id());
     }
 
-    /** Acepta el código como `0-xx` o como `O-xx` (DOMA-183). */
+    /** Solo el código de la DIAN, `O-xx` (DOMA-183); `0-xx` no existe en el catálogo. */
     public function resolveTaxRegimeTypeId(string $code): ?int
     {
         return $this->remember('taxRegimeType', $code, fn (): ?int => $this->catalogs->taxRegimeTypeIdByCode($code));

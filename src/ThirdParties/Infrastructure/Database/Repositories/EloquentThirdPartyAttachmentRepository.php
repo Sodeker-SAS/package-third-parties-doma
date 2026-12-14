@@ -24,6 +24,7 @@ final class EloquentThirdPartyAttachmentRepository implements ThirdPartyAttachme
         $m->name = $p->name();
         $m->url = $p->url();
         $m->storage_location = $p->storageLocation();
+        $m->storage_app = $p->storageApp();
         $m->size = $p->size();
         $m->extension = $p->extension();
         $m->issued_at = $p->issuedAt()?->format('Y-m-d');
@@ -100,6 +101,7 @@ final class EloquentThirdPartyAttachmentRepository implements ThirdPartyAttachme
             name: (string) $m->name,
             url: (string) $m->url,
             storageLocation: $m->storage_location,
+            storageApp: $m->storage_app,
             size: (float) $m->size,
             extension: (string) $m->extension,
             issuedAt: $m->issued_at ? \DateTimeImmutable::createFromInterface($m->issued_at) : null,

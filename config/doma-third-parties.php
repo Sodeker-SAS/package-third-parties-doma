@@ -55,9 +55,16 @@ return [
     ],
 
     /*
-     * Disco donde se guardan los adjuntos del tercero (foto, firma y documentos).
+     * App que usa el paquete (su slug en `apps`). Los adjuntos guardan qué app los
+     * escribió: un disco local solo lo tiene esa app, y las demás los muestran desde
+     * su dirección. Las apps hijas ya declaran `SSO_APP_SLUG`; Suite queda en `suite`.
+     *
+     * El archivo de cada adjunto lo guarda `sodeker/laravel-attachments`, con su
+     * configuración (`ATTACHMENTS_APP_PREFIX`, `ATTACHMENTS_DISK`, los formatos
+     * permitidos y el destino de cada empresa en `tenant_disks`, propósito
+     * `third_parties.documents`, `third_parties.avatar` o `third_parties.signature`).
      */
-    'disk' => env('DOMA_THIRD_PARTIES_DISK', 'public'),
+    'app' => env('DOMA_THIRD_PARTIES_APP', env('SSO_APP_SLUG', 'suite')),
 
     /*
      * Peso máximo de cada adjunto, en KB.

@@ -24,11 +24,25 @@ export {
     emptyThirdPartyRequirements,
     resolveThirdPartyRequirements,
 } from './utils/thirdPartyTypeRequirements.js';
+// Adjuntos: la sección completa y las utilidades, para los módulos que arman su
+// propia pantalla sobre el backend del paquete.
+export { default as AttachmentsSection } from './components/sections/AttachmentsSection.vue';
 export {
     ATTACHMENT_KINDS,
+    EXPIRING_SOON_DAYS,
     createThirdPartyAttachmentsState,
     createPendingAttachment,
+    isImageAttachment,
     attachmentFormsFor,
+    documentCategoryOptions,
+    documentTypeOptions,
+    documentClassification,
+    documentCategoryKey,
+    groupDocumentsByCategory,
+    documentFilters,
+    filterDocuments,
+    documentExpiryState,
+    pendingAttachmentsIssue,
     hasPendingAttachmentChanges,
     syncThirdPartyAttachments,
 } from './utils/thirdPartyAttachments.js';

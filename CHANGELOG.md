@@ -4,15 +4,129 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
-## [Sin publicar]
+## [0.3.0] - 2026-12-14
 
-Crear sobre un tercero que ya existe, sin salir de Crear. Obliga a ajustar las apps que usan la
-tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
+Adjuntos con una fila por documento (clasificación y detalle en la misma fila, sin modal) y la
+zona de carga con el color de cada app. Se retira `AttachmentClassifyModal`. **Acción en la app:**
+
+- **Todas las apps:** `"sodeker/third-parties-doma": "^0.3"` y
+  `composer update sodeker/third-parties-doma`. No hay migraciones ni variables nuevas.
+- **Páginas que suben adjuntos del tercero** (las que llaman `syncThirdPartyAttachments`): antes
+  de confirmar el guardado, revisar los documentos por subir con `attachmentsIssue()` de
+  `ThirdPartyForm` (o `pendingAttachmentsIssue(state, forms)`) y no guardar si devuelve un
+  mensaje. Sin esa revisión, un documento cuya clasificación vence puede subirse sin fecha de
+  vencimiento.
+- Si la app importaba `AttachmentClassifyModal`, quitar ese uso.
+
+### Agregado
+
+- `pendingAttachmentsIssue(state, forms)` y `attachmentsIssue()` en `ThirdPartyForm`: antes de
+  guardar, un documento por subir con un tipo que vence exige su fecha de vencimiento (y que no
+  sea anterior a la expedición); si falta, se abre Adjuntos con el aviso. Las páginas que suben
+  adjuntos lo llaman antes de confirmar.
+
+### Cambiado
+
+- Adjuntos con una fila por archivo, en columnas: el archivo (ícono o miniatura, nombre, peso y
+  Por subir o Guardado), «Seleccione Clasificación» (selector agrupado por categoría), «Ingrese
+  detalles o referencias» y las acciones. El nombre conserva siempre su espacio. Si la
+  clasificación vence, la fila pide Fecha Expedición y Fecha Vencimiento debajo de la
+  clasificación y del detalle. Los guardados muestran su clasificación y su detalle sin editar.
+  En pantallas angostas, la clasificación y el detalle bajan debajo del nombre.
+- Privado es un botón de candado con tooltip; ver y privado van en gris y quitar en rojo en todas
+  las apps.
+- La zona de carga lleva el color primario de cada app: borde punteado, ícono de nube y
+  «Arrastre los archivos aquí o haga clic para seleccionarlos»; debajo, los formatos y el peso que
+  se aceptan (prop `hint`, por defecto PDF, JPG, PNG, Word, Excel o PowerPoint hasta 10 MB). Se
+  rellena con el tono suave del primario al pasar el mouse o al arrastrar.
+- Los filtros (Todos, Sin clasificar, cada categoría, Vencidos y Por vencer) aparecen desde cinco
+  documentos, sobre una lista sin grupos.
+
+### Quitado
+
+- `AttachmentClassifyModal` y su exportación: la clasificación va en la fila.
+- El botón «Más datos» (⋮) de cada fila: el detalle va en la fila y privado es un botón.
+
+## [0.2.0] - 2026-12-11
+
+Los adjuntos del tercero se guardan con `sodeker/laravel-attachments`, por app y por empresa, y
+se clasifican todos juntos. Obliga a ajustar las apps. **Acción en la app:**
+
+- **Todas las apps:**
+  - En `composer.json`, el repositorio de `sodeker/laravel-attachments` (si no lo tienen) y
+    `"sodeker/third-parties-doma": "^0.2"`; luego
+    `composer update sodeker/third-parties-doma --with-dependencies`:
+
+    ```json
+    "repositories": [
+        { "type": "vcs", "url": "git@github.com:Sodeker-SAS/package-laravel-attachements.git", "no-api": true }
+    ]
+    ```
+
+  - En el `.env` (y `.env.example`), `ATTACHMENTS_APP_PREFIX=<slug de la app>`: sin él, los
+    archivos de todas las apps quedan bajo `app/`. La app que ya usa `sodeker/laravel-attachments`
+    no cambia nada más; la que no, revisa `ATTACHMENTS_DISK` (por defecto `public`) y que exista
+    el enlace `storage:link`.
+  - `doma-third-parties.app` toma `SSO_APP_SLUG`; en Suite, `suite`. Si la app publicó
+    `config/doma-third-parties.php`, quitar `disk` y agregar
+    `'app' => env('DOMA_THIRD_PARTIES_APP', env('SSO_APP_SLUG', 'suite'))`.
+- **Suite:** antes de usar esta versión, correr la migración tenant
+  `shared/ThirdParties/2026_12_11_120000_add_storage_app_to_shd_third_party_attachments`
+  (`tenant:migrate-all`).
+
+### Agregado
+
+- Contratos para los módulos con pantalla propia: `SaveThirdPartyAttachmentContract`,
+  `ListThirdPartyAttachmentsContract` y `DeleteThirdPartyAttachmentContract`. Ver
+  `src/ThirdParties/Contracts/README.md`.
+- Clasificar documentos en una sola vista (`AttachmentClassifyModal`): una fila por archivo con
+  Tipo Documento (un selector agrupado por categoría), Detalle, las fechas si el tipo vence y
+  Privado. Se abre al cargar archivos, con «Clasificar (n)» para los pendientes y con
+  «Clasificar» en cada uno.
+- Navegación en Adjuntos: Todos (agrupado por categoría), Sin clasificar, cada categoría,
+  Vencidos y Por vencer, con su número. Miniatura de las imágenes.
+- La ficha usa la misma sección de adjuntos, en solo lectura (`readonly`).
+- `Select2` acepta `group-field` para agrupar las opciones en `<optgroup>`.
+- Exportados: `AttachmentsSection`, `AttachmentClassifyModal`, `isImageAttachment`,
+  `documentCategoryOptions`, `documentTypeOptions`, `documentClassification`,
+  `documentCategoryKey`, `groupDocumentsByCategory`, `documentFilters`, `filterDocuments`,
+  `documentExpiryState` y `EXPIRING_SOON_DAYS`.
+
+### Cambiado
+
+- El archivo de cada adjunto queda en
+  `{app}/{empresa}/third_parties/third_party/{tercero}/{documents|avatar|signature}/`, en el
+  destino que la empresa tenga para `third_parties.<carpeta>` (o el disco por defecto). Antes
+  quedaba en `documentos/terceros/{id}` del disco `public`, sin separar por empresa.
+- Se valida el tipo real del contenido y el peso (`sodeker/laravel-attachments`). La foto y la
+  firma solo aceptan JPG o PNG (ya no WEBP).
+- La fila guarda la clave del archivo, dónde quedó y la app que lo escribió; la dirección se arma
+  al leer. Un archivo que otra app guardó en su disco local se muestra desde esa app. Los
+  adjuntos anteriores guardan su dirección y se ven igual.
+- `SaveThirdPartyAttachmentCommand` recibe el archivo (`AttachmentBinary`) en lugar del nombre,
+  la dirección y el peso; `ThirdPartyAttachmentDTO::fromDomain()` recibe la dirección.
+
+### Corregido
+
+- El contador del modal de clasificar empezaba en 2 y terminaba en «6 de 5»: ahora todos los
+  archivos se clasifican en la misma vista.
+
+### Quitado
+
+- `ThirdPartyAttachmentFileStorage`, `StoredThirdPartyFile` y la opción `doma-third-parties.disk`
+  (`DOMA_THIRD_PARTIES_DISK`).
+
+## [0.1.0] - 2026-12-11
+
+Crear sobre un tercero que ya existe, sin salir de Crear, y responsabilidades solo con el código
+`O-xx` de la DIAN. Obliga a ajustar las apps que usan la tarjeta de 0.0.2. **Acción en la app:**
 
 - **Suite:** rutas `GET third-parties/identification-suggestions` y
   `GET third-parties/{uuid}/existing` con `casbin:thirdParties,create`. Quitar un adjunto pasa a
   `casbin:thirdParties,edit`. La página Crear usa `identification-suggestions-url`,
-  `selected-third-party`, `matched-third-party`, `@select-existing` y `@clear-existing`.
+  `selected-third-party`, `matched-third-party`, `@select-existing` y `@clear-existing`. Antes de
+  usar esta versión, correr las migraciones tenant que homologan `0-xx` a `O-xx` y completan las
+  maestras del perfil tributario (`tenant:migrate-all`).
 - **Iris:** rutas `employees.identificationSuggestions` y `employees.existingThirdParty` con
   `suite.permission:employees,create`. Quitar un adjunto pasa a `suite.permission:employees,edit`.
   La página del colaborador usa las mismas props que Suite.
@@ -62,18 +176,31 @@ tarjeta de 0.0.2, así que va en `0.1.0`. **Acción en la app:**
   junto al nombre; en la sección, en la esquina superior derecha del ítem. La marca de la sección
   («Lectura») y la cantidad de registros siguen en la línea. Las secciones quedan un poco más
   separadas para que la marca no toque la de arriba.
-- El switch Estado pasa al encabezado, a la izquierda de la firma, con el rótulo encima, y aplica en
-  todas las pestañas. Ya no está al final de Identificación. En `sheet` no cambia.
 - Las iniciales del avatar de una persona natural son las de su primer nombre y su primer apellido,
   en el formulario y en la ficha. La razón social y el nombre libre siguen con sus dos primeras
   palabras.
 - Los títulos de grupo del submenú van alineados con el borde de las secciones, y desde el segundo
   llevan una línea a la derecha que lo separa del anterior.
+- Las responsabilidades solo se aceptan con el código de la DIAN, `O-xx` (Suite homologa el
+  catálogo de `0-xx` a `O-xx`): `/store`, `/update`, sus validaciones y los contratos en local
+  rechazan un `0-xx`. Solo el endpoint heredado `/create` sigue recibiéndolo, lo guarda como
+  `O-xx` y lo avisa.
+- Las maestras del perfil tributario las crea Suite (`shd_ciiu_activities`, la categoría y la
+  vigencia de `shd_tax_regime_types` y `shd_tax_regime_type_incompatibilities`). La CIIU se lee
+  por revisión: si hay más de una, gana la más reciente.
+- La actividad CIIU se elige con `RemoteAutocompleteField`, el autocompletar de DOMA: busca desde
+  dos caracteres, sin lupa, con «Seleccione Actividad CIIU». La búsqueda CIIU recibe `?q=` (y
+  todavía `?search=`).
+- Los registros «Sin Asignar» de las maestras (código `0` o `00`) y los terceros reservados no se
+  listan en ningún lugar: selectores, filtros, buscadores ni el listado de terceros, incluido el
+  del API (`UnassignedCatalogCode`). Las búsquedas exactas por código sí los resuelven.
 
 ### Retirado
 
 - La tarjeta del tercero existente en `ThirdPartyForm` (`existing-third-party`,
   `existing-actions` y el evento `existing-action`). `findThirdPartyByIdentification` se mantiene.
+- `fields/AutocompleteField.vue`: la actividad CIIU usa `RemoteAutocompleteField`, el selector
+  estándar de DOMA, y ningún otro campo lo usaba.
 
 ## [0.0.2] - 2026-12-09
 

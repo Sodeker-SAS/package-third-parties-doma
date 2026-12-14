@@ -26,6 +26,7 @@ class ThirdPartyAttachment extends Model
         'name',
         'url',
         'storage_location',
+        'storage_app',
         'size',
         'extension',
         'issued_at',
