@@ -324,7 +324,10 @@ $dto = $this->attachments->execute(new SaveThirdPartyAttachmentCommand(
 ));
 ```
 
-En el frontend, el paquete exporta `AttachmentsSection` (la sección completa),
-`AttachmentClassifyModal` y las utilidades (`createThirdPartyAttachmentsState`,
-`documentTypeOptions`, `documentFilters`, `groupDocumentsByCategory`,
+En el frontend, el paquete exporta `AttachmentsSection` (la sección completa) y las
+utilidades (`createThirdPartyAttachmentsState`,
+`documentTypeOptions`, `documentFilters`, `pendingAttachmentsIssue`,
 `syncThirdPartyAttachments`…), para usarlas tal cual o como base de otro diseño.
+Antes de guardar el tercero, la página revisa los documentos por subir con
+`attachmentsIssue()` de `ThirdPartyForm` (o con `pendingAttachmentsIssue`): un tipo
+que vence exige su fecha de vencimiento.
