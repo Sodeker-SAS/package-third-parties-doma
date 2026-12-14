@@ -1,5 +1,6 @@
 <script>
     import TabNav from './layout/TabNav.vue';
+    import AttachmentsSection from './sections/AttachmentsSection.vue';
     import {
         isBlank,
         thirdPartyStatus,
@@ -9,11 +10,7 @@
         thirdPartyTypeList,
         phoneWithCode,
     } from '../utils/thirdPartyDisplay.js';
-    import {
-        createThirdPartyAttachmentsState,
-        documentClassification,
-        documentExpiryState,
-    } from '../utils/thirdPartyAttachments.js';
+    import { createThirdPartyAttachmentsState } from '../utils/thirdPartyAttachments.js';
     import { thirdPartyExtension } from '../utils/thirdPartyExtensions.js';
 
     /** Fecha `AAAA-MM-DD` como «05 mar 2026»; vacío si no hay. */
@@ -43,7 +40,7 @@
      */
     export default {
         name: 'ThirdPartyDetail',
-        components: { TabNav },
+        components: { TabNav, AttachmentsSection },
         props: {
             /** Tercero tal como lo entrega el backend (ThirdPartyDTO::toArray). */
             thirdParty: { type: Object, required: true },
@@ -91,19 +88,6 @@
                 return this.thirdPartyForms
                     .filter((form) => (form.documentCategories ?? []).length)
                     .map((form) => ({ code: form.code, name: form.name, categories: form.documentCategories }));
-            },
-            /** Documentos agrupados por categoría del catálogo; los sin clasificar al final. */
-            documentGroups() {
-                if (!this.attachmentState) return [];
-                const groups = new Map();
-                this.attachmentState.documents.forEach((document) => {
-                    const classification = documentClassification(document, this.attachmentForms);
-                    const label = classification ? classification.category : 'Sin Clasificar';
-                    if (!groups.has(label)) groups.set(label, []);
-                    groups.get(label).push({ ...document, typeName: classification?.type ?? null, expiry: documentExpiryState(document) });
-                });
-                return Array.from(groups, ([label, documents]) => ({ label, documents }))
-                    .sort((a, b) => (a.label === 'Sin Clasificar') - (b.label === 'Sin Clasificar') || a.label.localeCompare(b.label, 'es'));
             },
             initials() {
                 return thirdPartyAvatarInitials(this.t);
@@ -362,27 +346,7 @@
                 <h6 class="third-party-detail__section text-uppercase fs-11 fw-semibold text-muted mb-3">Firma</h6>
                 <img :src="attachmentState.signature.url" alt="Firma" class="third-party-detail__signature border mb-4">
             </template>
-            <template v-for="(group, index) in documentGroups" :key="group.label">
-                <h6 class="third-party-detail__section text-uppercase fs-11 fw-semibold text-muted" :class="index || attachmentState.signature ? 'mt-4 mb-3' : 'mb-3'">{{ group.label }}</h6>
-                <div class="list-group">
-                    <a v-for="document in group.documents" :key="document.uuid" :href="document.url" target="_blank" rel="noopener" class="list-group-item list-group-item-action d-flex align-items-center gap-3">
-                        <i class="ri-file-text-line fs-20 text-muted"></i>
-                        <div class="flex-grow-1 min-w-0">
-                            <p class="fw-medium mb-0 text-break">{{ document.typeName || document.name }}</p>
-                            <p class="text-muted fs-12 mb-0 text-break">
-                                {{ document.name }}<template v-if="document.expiresAt"> · Vence {{ document.expiresAt }}</template>
-                            </p>
-                        </div>
-                        <span v-if="document.expiry === 'expired'" class="badge bg-danger-subtle text-danger">Vencido</span>
-                        <span v-else-if="document.expiry === 'expiring'" class="badge bg-warning-subtle text-warning">Por vencer</span>
-                        <i v-if="document.isPrivate" class="ri-lock-line text-muted" title="Privado"></i>
-                    </a>
-                </div>
-            </template>
-            <div v-if="!documentGroups.length && !attachmentState.signature" class="text-center text-muted py-4">
-                <i class="ri-file-line fs-36 d-block mb-2"></i>
-                Sin adjuntos.
-            </div>
+            <AttachmentsSection v-if="attachmentState.documents.length || !attachmentState.signature" :model-value="attachmentState" :forms="attachmentForms" readonly />
         </div>
 
         <!-- Pestañas propias de la página -->

@@ -471,7 +471,7 @@ class ThirdPartyApiController extends Controller
                 'Los datos tributarios (tipo de persona, responsabilidad IVA, legislación y responsabilidades) se guardan en el perfil tributario del tercero, con fecha de vigencia.',
                 'El tipo de persona se toma de taxpayer_type (PN o PJ); ya no se deduce del tipo de identificación. Si no llega, queda sin determinar.',
                 'Los campos obligatorios los define la configuración de cada tipo de tercero en la empresa.',
-                'Las responsabilidades se guardan y se devuelven con el código de la DIAN, O-xx (por ejemplo, O-13).',
+                'Las responsabilidades se guardan y se devuelven con el código de la DIAN, O-xx (por ejemplo, O-13). /store solo acepta O-xx.',
             ],
             'notices' => array_values($notices),
         ];

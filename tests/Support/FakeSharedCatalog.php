@@ -8,7 +8,7 @@ use Sodeker\ThirdParties\ThirdParties\Domain\Repositories\SharedCatalogRepositor
 
 /**
  * Catálogos compartidos en memoria para las pruebas: cada catálogo es un mapa
- * código => id. Las responsabilidades aceptan el código como `0-xx` o `O-xx`,
+ * código => id. Las responsabilidades solo con el código de la DIAN, `O-xx`,
  * igual que el repositorio real.
  */
 final class FakeSharedCatalog implements SharedCatalogRepositoryInterface
@@ -83,9 +83,8 @@ final class FakeSharedCatalog implements SharedCatalogRepositoryInterface
 
     public function taxRegimeTypeIdByCode(string $code): ?int
     {
-        $code = preg_replace('/^0-/', 'O-', trim($code)) ?? $code;
-
-        return $this->taxRegimeTypes[$code]['id'] ?? null;
+        // Como el repositorio real: solo el código de la DIAN, `O-xx`.
+        return $this->taxRegimeTypes[strtoupper(trim($code))]['id'] ?? null;
     }
 
     public function taxRegimeTypeDescriptions(array $ids): array
