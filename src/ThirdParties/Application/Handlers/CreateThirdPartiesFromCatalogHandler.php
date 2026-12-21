@@ -47,7 +47,7 @@ final class CreateThirdPartiesFromCatalogHandler
 
     public function handle(CreateThirdPartiesFromCatalogCommand $command): CreateThirdPartiesFromCatalogResult
     {
-        $results = $this->validateThirdParties->validateMany($command->thirdParties);
+        $results = $this->validateThirdParties->validateMany($command->thirdParties, $command->creationSource);
 
         $hasInvalid = array_filter($results, static fn (ThirdPartyBatchItemResult $r): bool => $r->isInvalid()) !== [];
         if ($command->atomic && $hasInvalid) {
