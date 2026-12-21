@@ -17,6 +17,7 @@ use Sodeker\ThirdParties\ThirdParties\Application\Services\ApplyThirdPartyUpdate
 use Sodeker\ThirdParties\ThirdParties\Application\Services\AutocompleteThirdPartiesService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\CreateThirdPartiesFromCatalogService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\DeleteThirdPartyAttachmentService;
+use Sodeker\ThirdParties\ThirdParties\Application\Services\FilterThirdPartiesByTypeService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\GetThirdPartyEmailsService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartiesLookupService;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ListThirdPartyAttachmentsService;
@@ -41,6 +42,7 @@ use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateThirdPartiesU
 use Sodeker\ThirdParties\ThirdParties\Application\Services\ValidateThirdPartyDocumentClassificationService;
 use Sodeker\ThirdParties\ThirdParties\Contracts\CreateThirdPartiesFromCatalogContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\DeleteThirdPartyAttachmentContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\FilterThirdPartiesByTypeContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\GetThirdPartyEmailsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartiesContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ListThirdPartyAttachmentsContract;
@@ -138,6 +140,7 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
         $this->app->bind(ThirdPartyDisplayContract::class, ThirdPartyDisplayService::class);
         $this->app->bind(ThirdPartyIdResolverContract::class, ThirdPartyIdResolverService::class);
         $this->app->bind(SearchThirdPartyOptionsContract::class, SearchThirdPartyOptionsService::class);
+        $this->app->bind(FilterThirdPartiesByTypeContract::class, FilterThirdPartiesByTypeService::class);
         $this->app->bind(ListThirdPartyFormCatalogsContract::class, ListThirdPartyFormCatalogsService::class);
 
         $this->app->when(ThirdPartyWebController::class)->needs('$extensionViews')->giveTagged(ThirdPartyExtensionViewContract::class);

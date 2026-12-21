@@ -78,3 +78,4 @@ export {
     shouldRequireIssuanceCity,
 } from './utils/thirdPartyFormValidation.js';
 export { computeDv, isValidDv } from './utils/thirdPartyDv.js';
+export { BASE_THIRD_PARTY_TYPES, thirdPartySearchUrl } from './utils/baseThirdPartyTypes.js';

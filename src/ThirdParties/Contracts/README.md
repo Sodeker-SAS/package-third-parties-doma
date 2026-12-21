@@ -20,9 +20,14 @@ public function execute(?array $filters = null, bool $matchAny = false): ThirdPa
 | `['columna' => 'valor']` | Filtra por columna de `shd_third_parties` (texto = ILIKE; id/uuid = exacto) |
 | `['columna' => [v1, v2]]` | WHERE IN |
 | `search` | Búsqueda global; en terceros apunta **solo** a `search_name` |
-| `third_party_type_id` | `int` o `array<int>`: filtra los terceros que tengan vínculo (activo) a **alguno** de esos tipos en `shd_third_party_type_links` |
+| `third_party_type_code` | `string` o `array<string>`: terceros que tengan **alguno** de esos tipos, por código (sin importar mayúsculas). Es la forma de filtrar por tipo: los códigos base salen de `BaseThirdPartyType` |
+| `third_party_type_id` | `int` o `array<int>`: lo mismo, por id del tipo. Si llegan códigos e ids, basta con cumplir uno de los dos |
 | `include_change_history` | Si falta, `change_history` no participa como filtro |
 | `page` + `per_page` | Paginan. **Si faltan, devuelve TODOS sin límite** |
+
+**Filtro por tipo, falla cerrado:** si la clave llega con una lista vacía, con códigos
+que la empresa no tiene o con tipos borrados, el listado viene **vacío**, nunca con todos
+los terceros. Sin la clave (o con `null` o `''`) no se filtra por tipo.
 
 `matchAny`: `false` (AND, por defecto) exige todas las columnas; `true` (OR) basta
 con una. (Hoy `BaseSearchRepository` solo aplica AND; se propaga para futura
@@ -45,9 +50,38 @@ $rows = $this->list->execute()->getData();
 // Filtrado + paginado
 $dto = $this->list->execute(['search' => 'ACME', 'page' => 1, 'per_page' => 15]);
 
-// Filtrar por uno o varios tipos de tercero
-$rows = $this->list->execute(['third_party_type_id' => [2, 5]])->getData();
+// Solo clientes, o clientes y proveedores en el mismo listado
+use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
+
+$customers = $this->list->execute(['third_party_type_code' => BaseThirdPartyType::Customer->value])->getData();
+$both = $this->list->execute([
+    'third_party_type_code' => [BaseThirdPartyType::Customer->value, BaseThirdPartyType::Supplier->value],
+    'search' => 'acme',
+    'page' => 1,
+    'per_page' => 20,
+])->getData();
 ```
+
+## Validar el tipo de un tercero elegido (`FilterThirdPartiesByTypeContract`)
+
+Al guardar, la guarda de servidor confirma que el tercero elegido en un campo es del tipo
+que ese campo exige (SEM-17): el navegador no decide.
+
+```php
+public function idsWithTypes(array $thirdPartyIds, array $typeCodes): array; // list<int>
+```
+
+Devuelve, de los ids recibidos, los que tienen **alguno** de esos tipos (por código, sin
+tipos ni vínculos borrados). Lista vacía de ids o de códigos: `[]`.
+
+```php
+$valid = $this->thirdPartyTypes->idsWithTypes([$epsId], [BaseThirdPartyType::Eps->value]);
+if ($valid === []) {
+    // el tercero no es una EPS: rechazar el campo
+}
+```
+
+La usa la extensión Empleado para el banco y las entidades de seguridad social.
 
 
 # Contrato ThirdPartyEmailsLinks (`Sodeker\ThirdParties\ThirdParties\Contracts`)
@@ -112,16 +146,16 @@ $row = $this->matchRow->matchByField($rows, 'emailId', $emailId);
 
 # Contrato ThirdParties — Opciones de terceros (`SearchThirdPartyOptionsContract`)
 
-Terceros como opciones del autocompletar de DOMA (`AutocompleteInput`): banco,
-entidades de seguridad social, jefe inmediato… Cualquier módulo que necesite elegir
-un tercero lo usa en vez de consultar `shd_third_parties`.
+Terceros como opciones del autocompletar de DOMA (`AutocompleteInput`) o de un select2
+remoto: cliente, proveedor, banco, EPS, jefe inmediato… Cualquier módulo que necesite
+elegir un tercero lo usa en vez de consultar `shd_third_parties`.
 
 Implementación: `Sodeker\ThirdParties\ThirdParties\Application\Services\SearchThirdPartyOptionsService`.
 
 ## Firma
 
 ```php
-public function search(string $term): array;   // list<array{id: int, name: string, identification: string}>
+public function search(string $term, ?array $typeCodes = null): array; // list<array{id: int, name: string, identification: string}>
 public function byIds(array $ids): array;      // array<int, array{id: int, name: string, identification: string}>
 ```
 
@@ -129,19 +163,50 @@ public function byIds(array $ids): array;      // array<int, array{id: int, name
 
 - `search` devuelve `[]` con menos de `MIN_CHARS` (2) caracteres y como máximo `LIMIT` (20) terceros.
 - Solo terceros activos (`status = '1'`), por número de identificación (prefijo) o nombre.
+- `$typeCodes`: códigos de tipo (uno o varios). `null` busca en todos los terceros; una
+  lista vacía o códigos que la empresa no tiene no devuelven nada.
 - Nunca ofrece los marcadores reservados de la importación (`ReservedThirdPartyIdentification`: «00» y «0000000000»).
 - `byIds` devuelve los terceros activos o no: sirve para pintar una opción ya guardada.
 
 ## Ruta
 
-`ThirdPartySearchController@search` (`?q=`) responde `{ success, data: [...] }`. Cada app
-monta la ruta con su pila y el permiso del módulo que la usa (Suite:
-`thirdParties.search`; Iris: `employees.thirdParties.search`).
+`ThirdPartySearchController@search` (`?q=&types[]=CLIENTE&types[]=PROVEEDOR`) responde
+`{ success, data: [...] }`. Cada app monta la ruta con su pila y el permiso del módulo que
+la usa (Suite: `thirdParties.search`; Iris: `employees.thirdParties.search`).
+
+- `types[]` es opcional (hasta 20 códigos). Cada campo de la vista pide los suyos.
+- La ruta puede fijar los tipos que permite con `->defaults('third_party_types', [...])`.
+  Con ese límite, sin `types[]` se busca en todos los permitidos y con `types[]` solo en
+  los que coinciden: el navegador nunca amplía lo que la ruta permite. Sin límite, la
+  ruta busca en lo que pida el navegador.
+
+```php
+use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
+use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ThirdPartySearchController;
+
+Route::get('/third-parties/search', [ThirdPartySearchController::class, 'search'])
+    ->middleware('suite.permission:invoices,view')
+    ->defaults('third_party_types', [
+        BaseThirdPartyType::Customer->value,
+        BaseThirdPartyType::SalesAdvisor->value,
+    ])
+    ->name('invoices.thirdParties.search');
+```
+
+En la vista, la URL de cada campo se arma con `thirdPartySearchUrl` y los códigos de
+`BASE_THIRD_PARTY_TYPES` (exportados por `@doma-third-parties`):
+
+```js
+import { BASE_THIRD_PARTY_TYPES, thirdPartySearchUrl } from '@doma-third-parties';
+
+const customerUrl = thirdPartySearchUrl(route('invoices.thirdParties.search'), [BASE_THIRD_PARTY_TYPES.CUSTOMER]);
+// …/third-parties/search?types[]=CLIENTE
+```
 
 ## Ejemplo
 
 ```php
-$options = $this->thirdParties->search('banco');
+$options = $this->thirdParties->search('acme', [BaseThirdPartyType::Customer->value]);
 $saved = $this->thirdParties->byIds([$bankId, $epsId]);
 ```
 
@@ -166,7 +231,7 @@ llaman al API de Suite para crear o actualizar terceros. El API los usa también
 
 ```php
 // Validar terceros nuevos
-public function execute(array $thirdParties): array; // {valid, results}
+public function execute(array $thirdParties, CreationSource $creationSource = CreationSource::Api): array; // {valid, results}
 
 // Crear
 public function execute(array $thirdParties, string $actorUuid, CreationSource $creationSource = CreationSource::Api): array;
@@ -196,6 +261,10 @@ public function execute(array $thirdParties, string $actorUuid): array;
   de la empresa (`ResolveThirdPartyFormsContract`), no los flags `req_*`.
 - **Ya existe:** al crear, un tercero con la misma identificación queda como
   `existing` y no se crea otro.
+- **Tipo:** el API (`/store` y `/store/validate`) exige al menos un tipo. La importación
+  (`CreationSource::Importado`) lo deja opcional: sin tipo se exigen los obligatorios base
+  del tercero; con tipo, también los de los formularios de esos tipos en la empresa. Solo
+  en la importación se acepta `status` (`'1'` activo, `'0'` inactivo; por defecto activo).
 - **Tipo de persona:** `taxpayer_type` es `PN` o `PJ`; sin él la persona queda
   sin determinar. No se deduce del tipo de identificación.
 - **Perfil tributario:** IVA, legislación y responsabilidades se guardan en el
