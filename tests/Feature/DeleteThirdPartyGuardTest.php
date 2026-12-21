@@ -76,7 +76,7 @@ it('elimina lógicamente un tercero que solo tiene datos propios', function (): 
 it('no elimina un tercero que otro registro referencia con llave foránea', function (int $id, string $table, string $column): void {
     DB::connection('tenant')->table($table)->insert([$column => $id]);
 
-    expect(fn () => eliminarTercero($id))->toThrow(ThirdPartyInUseException::class, 'Si ya no lo necesita, inactívelo');
+    expect(fn () => eliminarTercero($id))->toThrow(ThirdPartyInUseException::class, 'Tercero en uso, no se puede eliminar.');
     expect(terceroEliminado($id))->toBeFalse();
 })->with([
     'comprobantes' => [2, 'sat_voucher_details', 'third_party_id'],

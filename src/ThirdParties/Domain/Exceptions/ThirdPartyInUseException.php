@@ -11,6 +11,6 @@ final class ThirdPartyInUseException extends DomainException
 {
     public static function cannotDelete(): self
     {
-        return new self('No se puede eliminar porque ya tiene documentos, saldos u otra información asociada. Si ya no lo necesita, inactívelo.');
+        return new self('Tercero en uso, no se puede eliminar.');
     }
 }
