@@ -42,15 +42,40 @@ return [
     /*
      * Eliminar un tercero. Antes del borrado lógico se revisa si otro registro de la
      * empresa lo usa: las llaves foráneas hacia `shd_third_parties.id` se descubren
-     * solas; aquí van las tablas del propio tercero, que no cuentan como uso, y las
-     * referencias que no tienen llave foránea (se revisan si la tabla existe en la
-     * base de la empresa). Si está en uso, no se elimina: se puede inactivar.
+     * solas; aquí van las referencias que no tienen llave foránea (se revisan si la
+     * tabla existe en la base de la empresa). Si está en uso, no se elimina: se puede
+     * inactivar.
+     *
+     * - `ignored_table_prefixes`: tablas del propio tercero (tipos, correos, adjuntos,
+     *   perfil tributario…). No cuentan como uso y se borran lógicamente con él.
+     * - `extension_tables`: tablas de las extensiones del tercero. Tampoco cuentan: la
+     *   extensión revisa si sus datos se usan y se borra con el tercero.
+     * - `employees`: la extensión Empleado. Lo que apunta a `irs_employees.id` cuenta
+     *   como uso del colaborador (contratos, nómina, vacaciones…), salvo `own_tables`,
+     *   sus datos propios, que se borran con él. `extra_references` son las columnas
+     *   que apuntan al colaborador sin llave foránea.
      */
     'usage' => [
         'ignored_table_prefixes' => ['shd_third_party_'],
+        'extension_tables' => ['irs_employees'],
         'extra_references' => [
             'irs_payslip_deliveries' => ['third_party_id'],
             'sat_voucher_balance_impacts' => ['third_party_id'],
+        ],
+        'employees' => [
+            'own_tables' => [
+                'irs_employees_family_members',
+                'irs_employee_educations',
+                'irs_employee_attachments',
+                'irs_employees_atachments',
+            ],
+            'extra_references' => [
+                'irs_novelties' => ['employee_id'],
+                'irs_payslip_deliveries' => ['employee_id'],
+                'irs_electronic_payroll_logs' => ['employee_id'],
+                'irs_payroll_run_employee_events' => ['employee_id'],
+                'irs_employee_overtime_limit_excesses' => ['employee_id'],
+            ],
         ],
     ],
 

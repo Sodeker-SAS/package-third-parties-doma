@@ -32,6 +32,7 @@ final class ListThirdPartyTypesWithFormsService implements ListThirdPartyTypesWi
                 forms: $forms,
                 requiredFields: $this->catalog->resolver()->requiredFields(array_intersect_key($applicable, array_flip($forms)), [$type]),
                 modules: $type->moduleCodes,
+                isBase: $type->isBase,
             );
         }
 

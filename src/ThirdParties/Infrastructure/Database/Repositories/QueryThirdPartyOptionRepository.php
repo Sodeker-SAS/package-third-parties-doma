@@ -16,14 +16,23 @@ final class QueryThirdPartyOptionRepository implements ThirdPartyOptionRepositor
 
     public function __construct(private string $connection) {}
 
-    public function searchActive(string $term, int $limit): array
+    public function searchActive(string $term, int $limit, ?array $typeCodes = null): array
     {
         $term = trim($term);
-        if ($term === '') {
+        if ($term === '' || $typeCodes === []) {
             return [];
         }
 
         return $this->query()
+            ->when($typeCodes !== null, static fn (Builder $query) => $query->whereExists(
+                static fn (Builder $sub) => $sub->selectRaw('1')
+                    ->from('shd_third_party_type_links as tpl')
+                    ->join('shd_third_party_types as tpt', 'tpt.id', '=', 'tpl.third_party_type_id')
+                    ->whereColumn('tpl.third_party_id', 'shd_third_parties.id')
+                    ->whereNull('tpl.deleted_at')
+                    ->whereNull('tpt.deleted_at')
+                    ->whereIn(DB::raw('UPPER(tpt.code)'), $typeCodes),
+            ))
             ->where('status', self::ACTIVE_STATUS)
             ->where('id', '>', 0)
             ->whereNotIn('identification_number', ReservedThirdPartyIdentification::VALUES)
@@ -34,6 +43,27 @@ final class QueryThirdPartyOptionRepository implements ThirdPartyOptionRepositor
             ->limit($limit)
             ->get(['id', 'full_name', 'identification_number'])
             ->map(fn (object $row): array => $this->toOption($row))
+            ->all();
+    }
+
+    public function idsWithTypes(array $ids, array $typeCodes): array
+    {
+        if ($ids === [] || $typeCodes === []) {
+            return [];
+        }
+
+        return DB::connection($this->connection)->table('shd_third_party_type_links as tpl')
+            ->join('shd_third_party_types as tpt', 'tpt.id', '=', 'tpl.third_party_type_id')
+            ->join('shd_third_parties as tp', 'tp.id', '=', 'tpl.third_party_id')
+            ->whereIn('tpl.third_party_id', $ids)
+            ->whereNull('tpl.deleted_at')
+            ->whereNull('tpt.deleted_at')
+            ->whereNull('tp.deleted_at')
+            ->whereIn(DB::raw('UPPER(tpt.code)'), $typeCodes)
+            ->distinct()
+            ->pluck('tpl.third_party_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->values()
             ->all();
     }
 

@@ -22,7 +22,9 @@ final class QueryThirdPartyTypeFormRepository implements ThirdPartyTypeFormRepos
             // «Sin asignar»: tipo técnico de importaciones viejas, no se ofrece.
             ->whereNotIn('code', UnassignedCatalogCode::VALUES)
             ->orderBy('description')
-            ->get(['id', 'code', 'description', 'status']);
+            // Todas las columnas: `is_base` solo existe desde la migración de tipos base de
+            // Suite, y una empresa que aún no la corrió no debe fallar al listar tipos.
+            ->get();
 
         if ($types->isEmpty()) {
             return [];
@@ -69,6 +71,7 @@ final class QueryThirdPartyTypeFormRepository implements ThirdPartyTypeFormRepos
                     ->map(static fn (mixed $code): string => (string) $code)
                     ->values()
                     ->all(),
+                isBase: (bool) ($type->is_base ?? false),
             );
         })->values()->all();
     }

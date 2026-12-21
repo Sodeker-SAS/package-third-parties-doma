@@ -4,17 +4,25 @@
  * obligatorios salen del catálogo (campos base del formulario y los que exige
  * cada tipo); fecha de nacimiento, género y tipo de sangre los exige siempre la tabla.
  */
+import { BASE_THIRD_PARTY_TYPES } from '../../utils/baseThirdPartyTypes.js';
+
 export const EMPLOYEES_FORM = 'employees';
 
 export const ALWAYS_REQUIRED = ['birthDate', 'genderId', 'bloodTypeId'];
 
-/** Entidades de seguridad social: campo del tercero y de su fecha de afiliación. */
+/** El banco solo lista terceros de tipo Banco. */
+export const BANK_TYPE = BASE_THIRD_PARTY_TYPES.BANK;
+
+/**
+ * Entidades de seguridad social: campo del tercero, de su fecha de afiliación y tipo
+ * tercero que lista (cada campo solo ofrece terceros de su tipo base).
+ */
 export const SOCIAL_SECURITY = [
-    { key: 'eps', label: 'EPS', description: 'Salud', field: 'epsId', date: 'affiliationDateEps' },
-    { key: 'arl', label: 'ARL', description: 'Riesgos Laborales', field: 'arlId', date: 'affiliationDateArl' },
-    { key: 'afp', label: 'AFP', description: 'Pensión', field: 'afpId', date: 'affiliationDateAfp' },
-    { key: 'ccf', label: 'CCF', description: 'Caja Compensación', field: 'ccfId', date: 'affiliationDateCcf' },
-    { key: 'layoff', label: 'Cesantías', description: 'Fondo Cesantías', field: 'layoffId', date: 'affiliationDateLayoff' },
+    { key: 'eps', label: 'EPS', description: 'Salud', field: 'epsId', date: 'affiliationDateEps', type: BASE_THIRD_PARTY_TYPES.EPS },
+    { key: 'arl', label: 'ARL', description: 'Riesgos Laborales', field: 'arlId', date: 'affiliationDateArl', type: BASE_THIRD_PARTY_TYPES.ARL },
+    { key: 'afp', label: 'AFP', description: 'Pensión', field: 'afpId', date: 'affiliationDateAfp', type: BASE_THIRD_PARTY_TYPES.AFP },
+    { key: 'ccf', label: 'CCF', description: 'Caja Compensación', field: 'ccfId', date: 'affiliationDateCcf', type: BASE_THIRD_PARTY_TYPES.CCF },
+    { key: 'layoff', label: 'Cesantías', description: 'Fondo Cesantías', field: 'layoffId', date: 'affiliationDateLayoff', type: BASE_THIRD_PARTY_TYPES.SEVERANCE },
 ];
 
 export const EMPLOYEE_SECTIONS = [

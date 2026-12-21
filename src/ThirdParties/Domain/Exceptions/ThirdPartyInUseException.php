@@ -11,6 +11,6 @@ final class ThirdPartyInUseException extends DomainException
 {
     public static function cannotDelete(): self
     {
-        return new self('El tercero ya se usa en otros registros y no se puede eliminar. Puede inactivarlo.');
+        return new self('Tercero en uso, no se puede eliminar.');
     }
 }

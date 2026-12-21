@@ -639,17 +639,8 @@ final class EloquentThirdPartyRepository extends BaseSearchRepository implements
             $query->where($table.'.'.$column, $value);
         }
 
-        $thirdPartyTypeId = $filters['third_party_type_id'] ?? null;
-        unset($remaining['third_party_type_id']);
-        if ($thirdPartyTypeId !== null && $thirdPartyTypeId !== '') {
-            $query->whereExists(function ($sub) use ($thirdPartyTypeId): void {
-                $sub->selectRaw('1')
-                    ->from('shd_third_party_type_links')
-                    ->whereColumn('shd_third_party_type_links.third_party_id', 'shd_third_parties.id')
-                    ->where('shd_third_party_type_links.third_party_type_id', $thirdPartyTypeId)
-                    ->whereNull('shd_third_party_type_links.deleted_at');
-            });
-        }
+        // Los tipos los filtra applyThirdPartyTypeFilter (por id o por código).
+        unset($remaining['third_party_type_id'], $remaining['third_party_type_code']);
 
         $taxRegimeTypeId = $filters['tax_regime_type_id'] ?? null;
         unset($remaining['tax_regime_type_id']);
@@ -744,38 +735,79 @@ final class EloquentThirdPartyRepository extends BaseSearchRepository implements
     }
 
     /**
-     * Filtra los terceros que tengan al menos un vínculo ACTIVO a alguno de los
-     * tipos indicados en `third_party_type_id` (int o array<int>), leyendo la
-     * tabla intermedia `shd_third_party_type_links`. Réplica del filtro por tipo
-     * del listado de terceros de DataBridge. Si no viene el filtro, no hace nada.
+     * Filtra los terceros que tengan al menos un vínculo activo a alguno de los tipos
+     * pedidos, por id (`third_party_type_id`) o por código (`third_party_type_code`,
+     * sin importar mayúsculas). Cada uno acepta un valor o una lista; con los dos, basta
+     * con uno de los tipos.
+     *
+     * Falla cerrado: si se pidió filtrar por tipo y no queda ningún id o código válido
+     * (por ejemplo, una lista vacía), no devuelve terceros. Nunca lista todos por omisión.
+     * Sin la clave, o con `null` o '', no filtra.
      *
      * @param  Builder<ThirdParty>  $q
      * @param  array<string, mixed>  $filters
      */
     private function applyThirdPartyTypeFilter($q, array $filters): void
     {
-        $typeIds = $filters['third_party_type_id'] ?? null;
+        $ids = self::typeFilterValues($filters, 'third_party_type_id');
+        $codes = self::typeFilterValues($filters, 'third_party_type_code');
 
-        if ($typeIds === null || $typeIds === '') {
+        if ($ids === null && $codes === null) {
             return;
         }
 
-        $typeIds = array_values(array_filter(
-            array_map('intval', is_array($typeIds) ? $typeIds : [$typeIds]),
+        $ids = $ids === null ? [] : array_values(array_filter(
+            array_map('intval', $ids),
             static fn (int $id): bool => $id > 0,
         ));
+        $codes = $codes === null ? [] : array_values(array_filter(
+            array_map(static fn (mixed $code): string => strtoupper(trim((string) $code)), $codes),
+            static fn (string $code): bool => $code !== '',
+        ));
 
-        if ($typeIds === []) {
+        if ($ids === [] && $codes === []) {
+            $q->whereRaw('1 = 0');
+
             return;
         }
 
-        $q->whereExists(function ($sub) use ($typeIds) {
+        $q->whereExists(function ($sub) use ($ids, $codes): void {
             $sub->select(DB::raw(1))
                 ->from('shd_third_party_type_links as tpl_filter')
+                ->join('shd_third_party_types as tpt_filter', 'tpt_filter.id', '=', 'tpl_filter.third_party_type_id')
                 ->whereColumn('tpl_filter.third_party_id', 'shd_third_parties.id')
                 ->whereNull('tpl_filter.deleted_at')
-                ->whereIn('tpl_filter.third_party_type_id', $typeIds);
+                ->whereNull('tpt_filter.deleted_at')
+                ->where(static function ($match) use ($ids, $codes): void {
+                    if ($ids !== []) {
+                        $match->orWhereIn('tpl_filter.third_party_type_id', $ids);
+                    }
+                    if ($codes !== []) {
+                        $match->orWhereIn(DB::raw('UPPER(tpt_filter.code)'), $codes);
+                    }
+                });
         });
+    }
+
+    /**
+     * Valores pedidos para un filtro de tipo: `null` si no se pidió (sin la clave, `null`
+     * o ''), o la lista tal como llegó (puede quedar vacía).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return list<mixed>|null
+     */
+    private static function typeFilterValues(array $filters, string $key): ?array
+    {
+        if (! array_key_exists($key, $filters)) {
+            return null;
+        }
+
+        $value = $filters[$key];
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return array_values(is_array($value) ? $value : [$value]);
     }
 
     private function hydrateThirdPartyModelAggregates(ThirdParty $m): void

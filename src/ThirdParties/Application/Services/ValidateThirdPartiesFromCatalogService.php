@@ -7,6 +7,7 @@ namespace Sodeker\ThirdParties\ThirdParties\Application\Services;
 use Sodeker\ThirdParties\ThirdParties\Application\DTOs\ThirdPartyBatchItemResult;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ValidateThirdPartiesFromCatalogContract;
 use Sodeker\ThirdParties\ThirdParties\Domain\Services\PrepareThirdPartyFromCatalogService;
+use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\CreationSource;
 
 /**
  * Valida un lote de terceros sin crear ninguno. Cada tercero pasa por
@@ -34,9 +35,9 @@ final class ValidateThirdPartiesFromCatalogService implements ValidateThirdParti
      * @param  list<mixed>  $thirdParties
      * @return array{valid: bool, results: list<array<string, mixed>>}
      */
-    public function execute(array $thirdParties): array
+    public function execute(array $thirdParties, CreationSource $creationSource = CreationSource::Api): array
     {
-        $results = $this->validateMany($thirdParties);
+        $results = $this->validateMany($thirdParties, $creationSource);
 
         return [
             'valid' => array_filter($results, static fn (ThirdPartyBatchItemResult $r): bool => $r->isInvalid()) === [],
@@ -48,8 +49,9 @@ final class ValidateThirdPartiesFromCatalogService implements ValidateThirdParti
      * @param  list<mixed>  $thirdParties
      * @return list<ThirdPartyBatchItemResult>
      */
-    public function validateMany(array $thirdParties): array
+    public function validateMany(array $thirdParties, CreationSource $creationSource = CreationSource::Api): array
     {
+        $import = $creationSource === CreationSource::Importado;
         $items = array_values($thirdParties);
 
         // Una sola consulta para saber cuáles ya existen, en lugar de una por tercero.
@@ -71,7 +73,7 @@ final class ValidateThirdPartiesFromCatalogService implements ValidateThirdParti
             }
 
             $thirdParty = self::withoutRef($item);
-            $validation = $this->validateThirdParty->execute($thirdParty);
+            $validation = $this->validateThirdParty->execute($thirdParty, $import);
             $number = $validation->identificationNumber
                 ?? self::nullIfEmpty(PrepareThirdPartyFromCatalogService::normalizedIdentificationNumber($thirdParty));
 

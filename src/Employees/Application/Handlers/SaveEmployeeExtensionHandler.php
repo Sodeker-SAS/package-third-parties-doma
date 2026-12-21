@@ -7,6 +7,7 @@ namespace Sodeker\ThirdParties\Employees\Application\Handlers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
 use Sodeker\ThirdParties\Employees\Contracts\SyncEmployeeUserContract;
 use Sodeker\ThirdParties\Employees\Domain\Entities\EmployeeExtension;
 use Sodeker\ThirdParties\Employees\Domain\Entities\FamilyMember;
@@ -14,17 +15,32 @@ use Sodeker\ThirdParties\Employees\Domain\Exceptions\InvalidEmployeeExtensionExc
 use Sodeker\ThirdParties\Employees\Domain\Repositories\EmployeeExtensionRepositoryInterface;
 use Sodeker\ThirdParties\Employees\Domain\ValueObjects\EmployeeData;
 use Sodeker\ThirdParties\Employees\Domain\ValueObjects\Kinship;
+use Sodeker\ThirdParties\ThirdParties\Contracts\FilterThirdPartiesByTypeContract;
 
 /**
  * Guarda la extensión Empleado de un tercero (crea o actualiza) con sus
  * familiares, en la transacción del tercero. Al confirmar, sincroniza el usuario
  * DOMA del empleado; si eso falla, se registra y no revierte nada.
+ *
+ * Cada entidad (banco, EPS, ARL, AFP, CCF y cesantías) debe ser un tercero de su tipo
+ * base: el formulario solo lista esos terceros, y aquí se valida de nuevo (SEM-17).
  */
 final class SaveEmployeeExtensionHandler
 {
+    /** Campo de la entidad => tipo tercero base que debe tener su tercero. */
+    private const ENTITY_TYPES = [
+        'bankId' => BaseThirdPartyType::Bank,
+        'epsId' => BaseThirdPartyType::Eps,
+        'arlId' => BaseThirdPartyType::Arl,
+        'afpId' => BaseThirdPartyType::Afp,
+        'ccfId' => BaseThirdPartyType::Ccf,
+        'layoffId' => BaseThirdPartyType::Severance,
+    ];
+
     public function __construct(
         private EmployeeExtensionRepositoryInterface $employees,
         private SyncEmployeeUserContract $users,
+        private FilterThirdPartiesByTypeContract $thirdPartyTypes,
         private string $connection,
     ) {}
 
@@ -38,6 +54,7 @@ final class SaveEmployeeExtensionHandler
 
         $db->transaction(function () use ($thirdPartyId, $payload, $requiredFields, $actorUserId): void {
             $data = EmployeeData::fromArray($payload);
+            $this->assertEntityTypes($data);
             $employee = $this->employees->findByThirdPartyId($thirdPartyId);
 
             if ($employee === null) {
@@ -60,6 +77,25 @@ final class SaveEmployeeExtensionHandler
                 Log::warning('employees.user_sync_failed', ['third_party_id' => $thirdPartyId, 'error' => $exception->getMessage()]);
             }
         });
+    }
+
+    /** Cada entidad elegida debe ser un tercero de su tipo base. */
+    private function assertEntityTypes(EmployeeData $data): void
+    {
+        $messages = [];
+        foreach (self::ENTITY_TYPES as $field => $type) {
+            $id = $data->{$field};
+            if ($id === null || $id <= 0) {
+                continue;
+            }
+            if ($this->thirdPartyTypes->idsWithTypes([$id], [$type->value]) === []) {
+                $messages[$field] = 'Debe ser un tercero de tipo '.$type->defaultName().'.';
+            }
+        }
+
+        if ($messages !== []) {
+            throw InvalidEmployeeExtensionException::wrongEntityType($messages);
+        }
     }
 
     /** @param list<mixed> $rows */
