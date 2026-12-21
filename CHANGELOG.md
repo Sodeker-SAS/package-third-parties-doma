@@ -4,6 +4,98 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.4.1] - 2026-12-21
+
+No obliga a ajustar las apps.
+
+### Cambiado
+
+- Mensaje de tercero en uso (`ThirdPartyInUseException`, también en el API): «Tercero en uso,
+  no se puede eliminar.»
+
+## [0.4.0] - 2026-12-21
+
+Tipos tercero base con código fijo en todas las empresas, listados y autocompletar filtrados por
+uno o varios códigos, y la importación con tipo opcional. Obliga a ajustar las apps. **Acción en
+la app:**
+
+- **Suite primero:** desplegar Suite y correr `tenant:migrate-all` antes de usar esta versión en
+  las demás apps. Sus migraciones agregan `is_base`, retiran «Sin Asignar» (`00`), unen `VENDEDOR`
+  con `COMERCIAL`, crean los 14 tipos base en cada empresa y les dan su tipo a los bancos y
+  entidades que ya usan los colaboradores.
+- **Todas las apps:** `"sodeker/third-parties-doma": "^0.4"` y
+  `composer update sodeker/third-parties-doma`.
+- **Listados por tipo:** dejar de buscar el id del tipo por su código y usar
+  `third_party_type_code` con los casos de `BaseThirdPartyType`. Una lista de tipos vacía ya no
+  trae todos los terceros: trae ninguno.
+- **Autocompletar o select2 de terceros:** pedir los tipos de cada campo con `types[]`
+  (`thirdPartySearchUrl` y `BASE_THIRD_PARTY_TYPES`) y, si la ruta es de un solo módulo, fijar
+  los que permite con `->defaults('third_party_types', [...])`.
+- **Iris:** la ruta `employees.thirdParties.search` fija los tipos del banco, las entidades y el
+  colaborador.
+- Si la app construía `SaveEmployeeExtensionHandler` a mano o llamaba
+  `ValidateThirdPartiesFromCatalogService::validateMany` con su firma anterior, ajustarlo (ver
+  «Cambiado»).
+- Si la app respondía `InvalidEmployeeExtensionException` en su manejador de excepciones, quitar
+  ese bloque: ahora lo responde el paquete.
+- Si la app publicó `config/doma-third-parties.php` con su propia sección `usage`, agregarle
+  `extension_tables` y `employees` (ver la configuración del paquete). Sin ellas, un colaborador
+  sigue impidiendo eliminar su tercero.
+- Si la app tiene la configuración en caché (`config:cache`), regenerarla al desplegar.
+
+### Agregado
+
+- `BaseThirdPartyType` (`Catalog\Contracts`): los 14 tipos base con su código fijo, su nombre
+  inicial y, en `EMPLEADO`, el módulo y el formulario que le liga el seeder. En el frontend,
+  `BASE_THIRD_PARTY_TYPES` con los mismos códigos.
+- `ListThirdPartiesContract` filtra por código con `third_party_type_code` (uno o varios). Con
+  códigos e ids, basta con cumplir uno de los dos.
+- `SearchThirdPartyOptionsContract::search($term, $typeCodes)` y `types[]` en
+  `ThirdPartySearchController@search`. La ruta puede fijar los tipos que permite con
+  `->defaults('third_party_types', [...])`; el navegador nunca los amplía.
+- `thirdPartySearchUrl(url, typeCodes)` arma la URL del buscador con los tipos de un campo.
+- `FilterThirdPartiesByTypeContract::idsWithTypes($ids, $typeCodes)`: de unos terceros, los que
+  tienen alguno de esos tipos. Sirve para la guarda de servidor al guardar.
+- `ThirdPartyTypeDTO::isBase`.
+- `RenderInvalidEmployeeExtension`: la extensión Empleado inválida responde 422 con el mensaje de
+  cada campo en todas las apps; la registra el provider del módulo.
+- README de los contratos de `Catalog`, `Employees` y `TaxProfiles`.
+- `ThirdPartyExtensionRemovalContract`: punto de extensión para eliminar el tercero. Cada
+  extensión dice si sus datos se usan y se borra con él. Lo implementa
+  `EmployeeExtensionRemovalService`.
+- Configuración `usage.extension_tables` y `usage.employees` (`own_tables` y
+  `extra_references`).
+
+### Cambiado
+
+- **El filtro por tipo falla cerrado:** una lista vacía, códigos que la empresa no tiene o tipos
+  borrados devuelven ningún tercero, en el listado y en el buscador. Antes, una lista de ids
+  vacía devolvía todos.
+- Formulario Colaborador: el banco y cada entidad (EPS, ARL, AFP, CCF y Cesantías) buscan solo
+  terceros de su tipo. Al guardar, `SaveEmployeeExtensionHandler` rechaza una entidad que no sea
+  de su tipo («Debe ser un tercero de tipo EPS.»); recibe `FilterThirdPartiesByTypeContract` en
+  su constructor.
+- `InvalidEmployeeExtensionException`: nuevo `wrongEntityType()` y `fieldMessages()` con el
+  mensaje de cada campo.
+- Importación (`CreationSource::Importado`): el tipo es opcional. Sin tipo se exigen los
+  obligatorios base; con tipo, también los de sus formularios en la empresa, igual que el API.
+  Acepta `status` (`'1'` o `'0'`). El API (`/store`) sigue exigiendo al menos un tipo.
+- `ValidateThirdPartiesFromCatalogContract::execute($thirdParties, $creationSource)` recibe el
+  origen para aplicar esas reglas; por defecto, `CreationSource::Api`.
+- **Eliminar un tercero:** su colaborador ya no impide eliminarlo si nadie lo usa (sin
+  contratos, nóminas, vacaciones, novedades ni desprendibles); se borra lógicamente con él, con
+  sus familiares y su escolaridad. Al eliminar también se borran lógicamente sus tipos, correos,
+  adjuntos, perfil tributario y dirección, en una transacción y con la misma fecha; antes solo se
+  borraban el tercero y su dirección. La bitácora tributaria se conserva.
+- `DeleteThirdPartyHandler` borra la dirección y abre su transacción; recibe el repositorio de
+  direcciones, las extensiones y la conexión en su constructor. El API ahora también borra la
+  dirección.
+- `ThirdPartyUsageRepositoryInterface::softDeleteOwnRecords()`.
+- El buscador por tipo (`idsWithTypes`) ya no devuelve terceros eliminados.
+- Mensaje de tercero en uso (`ThirdPartyInUseException`, también en el API): «No se puede
+  eliminar porque ya tiene documentos, saldos u otra información asociada. Si ya no lo necesita,
+  inactívelo.» En Suite se muestra como información, no como error.
+
 ## [0.3.0] - 2026-12-14
 
 Adjuntos con una fila por documento (clasificación y detalle en la misma fila, sin modal) y la

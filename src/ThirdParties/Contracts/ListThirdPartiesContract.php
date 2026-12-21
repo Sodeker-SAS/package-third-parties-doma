@@ -12,8 +12,14 @@ use Sodeker\ThirdParties\ThirdParties\Application\DTOs\ThirdPartiesListDTO;
  *
  * Réplica del listado de terceros de DataBridge (SAT): mismos filtros por
  * columna, búsqueda global sobre `search_name`, filtro por tipo(s) de tercero
- * vía `third_party_type_id` y salida enriquecida (etiquetas de catálogo +
- * tipos/regímenes agregados) en `camelCase`.
+ * y salida enriquecida (etiquetas de catálogo + tipos/regímenes agregados) en
+ * `camelCase`.
+ *
+ * Filtro por tipo: `third_party_type_code` (un código o una lista, por ejemplo
+ * `BaseThirdPartyType::Customer->value`) o `third_party_type_id` (un id o una
+ * lista). Devuelve los terceros que tengan al menos uno de esos tipos. Falla
+ * cerrado: una lista vacía, o códigos que la empresa no tiene, no devuelven
+ * terceros.
  *
  * A diferencia de DataBridge NO recibe $listing: el módulo dueño ES el listado.
  *
@@ -22,7 +28,7 @@ use Sodeker\ThirdParties\ThirdParties\Application\DTOs\ThirdPartiesListDTO;
 interface ListThirdPartiesContract
 {
     /**
-     * @param  array<string, mixed>|null  $filters  Columnas, 'search', 'third_party_type_id' (int|array) y opcionalmente page/per_page
+     * @param  array<string, mixed>|null  $filters  Columnas, 'search', 'third_party_type_code' (string|list), 'third_party_type_id' (int|list) y opcionalmente page/per_page
      * @param  bool  $matchAny  false (AND, por defecto) exige todas las columnas; true (OR) basta con una
      */
     public function execute(?array $filters = null, bool $matchAny = false): ThirdPartiesListDTO;

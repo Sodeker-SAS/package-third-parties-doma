@@ -32,11 +32,12 @@ class ValidateThirdPartyFromCatalogService
 
     /**
      * @param  array<string, mixed>  $thirdParty  tercero en snake_case, catálogos por código
+     * @param  bool  $import  importación: el tercero puede no traer tipos y trae su estado
      */
-    public function execute(array $thirdParty): PrepareThirdPartyFromCatalogResult
+    public function execute(array $thirdParty, bool $import = false): PrepareThirdPartyFromCatalogResult
     {
         $thirdParty = self::numbersAsText($thirdParty);
-        $rules = $this->rules->execute($thirdParty);
+        $rules = $this->rules->execute($thirdParty, $import);
         $validator = Validator::make($thirdParty, $rules, $this->rules->messages(), $this->rules->attributes());
 
         $errors = array_values($validator->errors()->all());

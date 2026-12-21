@@ -10,10 +10,15 @@ use Sodeker\ThirdParties\Employees\Domain\Entities\FamilyMember;
 use Sodeker\ThirdParties\Employees\Domain\Repositories\EmployeeExtensionRepositoryInterface;
 use Sodeker\ThirdParties\Employees\Domain\ValueObjects\EmployeeData;
 use Sodeker\ThirdParties\Employees\Domain\ValueObjects\Kinship;
+use Sodeker\ThirdParties\Support\Database\TableReferences;
 
 /**
  * `irs_employees` e `irs_employees_family_members`. `created_by` y `updated_by`
  * de estas tablas son enteros (id del usuario), no el uuid: se respeta la tabla.
+ *
+ * Al eliminar el tercero, lo que apunta a `irs_employees.id` (llaves foráneas de la
+ * base y las referencias sin llave de la configuración) cuenta como uso del
+ * colaborador, salvo sus tablas propias, que se borran lógicamente con él.
  */
 final class QueryEmployeeExtensionRepository implements EmployeeExtensionRepositoryInterface
 {
@@ -50,7 +55,15 @@ final class QueryEmployeeExtensionRepository implements EmployeeExtensionReposit
         'sizesDate' => 'sizes_date',
     ];
 
-    public function __construct(private string $connection) {}
+    /**
+     * @param  list<string>  $ownTables  tablas con los datos propios del colaborador (no cuentan como uso)
+     * @param  array<string, list<string>|string>  $extraReferences  tabla => columnas que apuntan al colaborador sin llave foránea
+     */
+    public function __construct(
+        private string $connection,
+        private array $ownTables = [],
+        private array $extraReferences = [],
+    ) {}
 
     public function findByThirdPartyId(int $thirdPartyId): ?EmployeeExtension
     {
@@ -172,5 +185,58 @@ final class QueryEmployeeExtensionRepository implements EmployeeExtensionReposit
     public function deleteFamilyMember(string $uuid): void
     {
         DB::connection($this->connection)->table(self::FAMILY)->where('uuid', $uuid)->whereNull('deleted_at')->update(['deleted_at' => now()]);
+    }
+
+    public function isUsedOutsideExtension(int $thirdPartyId): bool
+    {
+        $ids = $this->employeeIds($thirdPartyId);
+        if ($ids === []) {
+            return false;
+        }
+
+        $db = DB::connection($this->connection);
+        $uses = array_values(array_filter(
+            TableReferences::to($db, self::EMPLOYEES, $this->extraReferences),
+            fn (array $reference): bool => ! in_array($reference['table'], $this->ownTables, true),
+        ));
+
+        return TableReferences::anyLive($db, $uses, $ids);
+    }
+
+    public function softDeleteByThirdPartyId(int $thirdPartyId, \DateTimeInterface $at): void
+    {
+        $ids = $this->employeeIds($thirdPartyId);
+        if ($ids === []) {
+            return;
+        }
+
+        $db = DB::connection($this->connection);
+        $own = array_values(array_filter(
+            TableReferences::to($db, self::EMPLOYEES, $this->extraReferences),
+            fn (array $reference): bool => in_array($reference['table'], $this->ownTables, true),
+        ));
+
+        TableReferences::softDelete($db, $own, $ids, $at);
+        $db->table(self::EMPLOYEES)->whereIn('id', $ids)->whereNull('deleted_at')->update(['deleted_at' => $at]);
+    }
+
+    /**
+     * Colaboradores vigentes del tercero (sin la tabla, ninguno: la empresa no tiene Iris).
+     *
+     * @return list<int>
+     */
+    private function employeeIds(int $thirdPartyId): array
+    {
+        $db = DB::connection($this->connection);
+        if (! $db->getSchemaBuilder()->hasTable(self::EMPLOYEES)) {
+            return [];
+        }
+
+        return $db->table(self::EMPLOYEES)
+            ->where('third_party_id', $thirdPartyId)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
     }
 }

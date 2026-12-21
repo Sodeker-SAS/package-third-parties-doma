@@ -2,7 +2,8 @@
     import Select2 from '../../components/fields/Select2.vue';
     import RemoteAutocompleteField from '../../components/fields/RemoteAutocompleteField.vue';
     import DateField from '../../components/fields/DateField.vue';
-    import { EMPLOYEES_FORM, ALWAYS_REQUIRED, SOCIAL_SECURITY, createEmployeeState, createFamilyMember } from './employeeExtension.js';
+    import { EMPLOYEES_FORM, ALWAYS_REQUIRED, BANK_TYPE, SOCIAL_SECURITY, createEmployeeState, createFamilyMember } from './employeeExtension.js';
+    import { thirdPartySearchUrl } from '../../utils/baseThirdPartyTypes.js';
 
     /**
      * Pestaña Colaborador del tercero (extensión `employees`). Pinta una sección
@@ -27,6 +28,7 @@
         },
         data() {
             return {
+                bankType: BANK_TYPE,
                 arl: SOCIAL_SECURITY.find((entity) => entity.key === 'arl'),
                 /** La ARL va aparte, con su nivel de riesgo; en la tabla quedan las demás. */
                 otherEntities: SOCIAL_SECURITY.filter((entity) => entity.key !== 'arl'),
@@ -54,6 +56,10 @@
             },
             isRequired(field) {
                 return ALWAYS_REQUIRED.includes(field) || !!this.requirements[field];
+            },
+            /** Buscador de entidades limitado al tipo tercero del campo (Banco, EPS, ARL…). */
+            entityUrl(typeCode) {
+                return thirdPartySearchUrl(this.urls.entities, [typeCode]);
             },
             hasError(field) {
                 return !!this.errors[`${EMPLOYEES_FORM}.${field}`];
@@ -129,7 +135,7 @@
             <div class="row g-3 mb-4">
                 <div class="col-md-6" data-form-error-anchor="employees.bankId">
                     <label class="form-label">Banco<span v-if="isRequired('bankId')" class="text-danger ms-1">*</span></label>
-                    <RemoteAutocompleteField v-model="state.bankId" v-model:selected="selected.bankId" :url="urls.entities" placeholder="Seleccione Banco" :disabled="disabled" :invalid="hasError('bankId')" @change="clear('bankId')" />
+                    <RemoteAutocompleteField v-model="state.bankId" v-model:selected="selected.bankId" :url="entityUrl(bankType)" placeholder="Seleccione Banco" :disabled="disabled" :invalid="hasError('bankId')" @change="clear('bankId')" />
                 </div>
                 <div class="col-6 col-md-3" data-form-error-anchor="employees.accountTypeId">
                     <label class="form-label">Tipo Cuenta<span v-if="isRequired('accountTypeId')" class="text-danger ms-1">*</span></label>
@@ -148,7 +154,7 @@
             <div class="row g-3 mb-3">
                 <div class="col-md-6" :data-form-error-anchor="`employees.${arl.field}`">
                     <label class="form-label">{{ arl.label }}<span v-if="isRequired(arl.field)" class="text-danger ms-1">*</span></label>
-                    <RemoteAutocompleteField v-model="state[arl.field]" v-model:selected="selected[arl.field]" :url="urls.entities" :placeholder="`Seleccione ${arl.label}`" :disabled="disabled" :invalid="hasError(arl.field)" @change="clear(arl.field)" />
+                    <RemoteAutocompleteField v-model="state[arl.field]" v-model:selected="selected[arl.field]" :url="entityUrl(arl.type)" :placeholder="`Seleccione ${arl.label}`" :disabled="disabled" :invalid="hasError(arl.field)" @change="clear(arl.field)" />
                 </div>
                 <div class="col-6 col-md-3">
                     <label class="form-label">Fecha Afiliación</label>
@@ -176,7 +182,7 @@
                         </div>
                         <div class="col-12 col-md-8 col-lg-6" :data-form-error-anchor="`employees.${entity.field}`">
                             <label class="form-label d-lg-none">Entidad</label>
-                            <RemoteAutocompleteField v-model="state[entity.field]" v-model:selected="selected[entity.field]" :url="urls.entities" :placeholder="`Seleccione ${entity.label}`" :disabled="disabled" :invalid="hasError(entity.field)" @change="clear(entity.field)" />
+                            <RemoteAutocompleteField v-model="state[entity.field]" v-model:selected="selected[entity.field]" :url="entityUrl(entity.type)" :placeholder="`Seleccione ${entity.label}`" :disabled="disabled" :invalid="hasError(entity.field)" @change="clear(entity.field)" />
                         </div>
                         <div class="col-12 col-md-4 col-lg-3">
                             <label class="form-label d-lg-none">Fecha Afiliación</label>

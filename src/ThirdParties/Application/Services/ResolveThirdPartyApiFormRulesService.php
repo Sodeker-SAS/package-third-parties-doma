@@ -53,7 +53,12 @@ final class ResolveThirdPartyApiFormRulesService
         private readonly ResolveThirdPartyFormsContract $resolveThirdPartyForms,
     ) {}
 
-    public function execute(array $thirdParty): array
+    /**
+     * @param  bool  $import  importación: el tercero puede llegar sin tipos (con tipos,
+     *                        igual exige los obligatorios de sus formularios) y trae su
+     *                        estado del archivo (`status` 1 activo, 0 inactivo)
+     */
+    public function execute(array $thirdParty, bool $import = false): array
     {
         $input = is_array($thirdParty) ? $thirdParty : [];
         $requirements = $this->resolveRequirements($input['third_party_types'] ?? []);
@@ -61,7 +66,7 @@ final class ResolveThirdPartyApiFormRulesService
         $hasIdentificationType = $identificationType !== null;
 
         $rules = [
-            'third_party_types' => ['required', 'array', 'min:1'],
+            'third_party_types' => $import ? ['nullable', 'array'] : ['required', 'array', 'min:1'],
             'third_party_types.*' => ['required'],
             'identification_type' => [$this->presence($requirements['identification_type']), 'string'],
             'identification_number' => [$this->presence($hasIdentificationType), 'string', 'max:20'],
@@ -92,6 +97,10 @@ final class ResolveThirdPartyApiFormRulesService
             'emails.*.email_type' => ['required', 'string'],
             'emails.*.email' => ['required', 'email', 'max:254'],
         ];
+
+        if ($import) {
+            $rules['status'] = ['nullable', 'in:0,1'];
+        }
 
         if ($requirements['tax_regime_types']) {
             $rules['tax_regime_types'][] = 'min:1';

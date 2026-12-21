@@ -28,12 +28,12 @@ function makeApiRulesService(): ResolveThirdPartyApiFormRulesService
  * @param  array<string, mixed>  $thirdParty
  * @return list<string>
  */
-function apiRulesErrors(array $thirdParty): array
+function apiRulesErrors(array $thirdParty, bool $import = false): array
 {
     $service = makeApiRulesService();
     $validator = Validator::make(
         $thirdParty,
-        $service->execute($thirdParty),
+        $service->execute($thirdParty, $import),
         $service->messages(),
         $service->attributes(),
     );
@@ -44,6 +44,25 @@ function apiRulesErrors(array $thirdParty): array
 it('exige al menos un tipo de tercero', function () {
     expect(apiRulesErrors(['company_name' => 'Proveedor X']))->toContain('third_party_types')
         ->and(apiRulesErrors(['third_party_types' => [], 'company_name' => 'Proveedor X']))->toContain('third_party_types');
+});
+
+it('en una importación el tipo es opcional: sin tipo exige solo los obligatorios base', function () {
+    expect(apiRulesErrors(['company_name' => 'Proveedor X'], import: true))->toBe([])
+        ->and(apiRulesErrors(['third_party_types' => [], 'company_name' => 'Proveedor X'], import: true))->toBe([])
+        ->and(apiRulesErrors([], import: true))->toBe(['company_name']);
+});
+
+it('solo en una importación acepta el estado del tercero', function () {
+    $base = ['company_name' => 'Proveedor X'];
+
+    expect(apiRulesErrors($base + ['status' => '0'], import: true))->toBe([])
+        ->and(apiRulesErrors($base + ['status' => '5'], import: true))->toBe(['status'])
+        ->and(makeApiRulesService()->execute(['third_party_types' => ['01']] + $base))->not->toHaveKey('status');
+});
+
+it('en una importación con tipo exige los obligatorios de sus formularios', function () {
+    expect(apiRulesErrors(['third_party_types' => ['02'], 'company_name' => 'Proveedor X'], import: true))
+        ->toEqualCanonicalizing(['address', 'emails']);
 });
 
 it('con un tipo sin obligatorios solo exige la razón social o el nombre', function () {

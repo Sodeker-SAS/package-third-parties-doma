@@ -14,6 +14,7 @@ final readonly class ThirdPartyTypeDTO
      * @param  list<string>  $forms
      * @param  list<string>  $requiredFields
      * @param  list<string>  $modules  códigos de los módulos que usan el tipo
+     * @param  bool  $isBase  tipo base (`BaseThirdPartyType`): su código es el mismo en todas las empresas
      */
     public function __construct(
         public int $id,
@@ -23,6 +24,7 @@ final readonly class ThirdPartyTypeDTO
         public array $forms,
         public array $requiredFields,
         public array $modules = [],
+        public bool $isBase = false,
     ) {}
 
     /** @return array<string, mixed> */
@@ -36,6 +38,7 @@ final readonly class ThirdPartyTypeDTO
             'forms' => $this->forms,
             'requiredFields' => $this->requiredFields,
             'modules' => $this->modules,
+            'isBase' => $this->isBase,
         ];
     }
 }
