@@ -402,10 +402,8 @@ final class ThirdPartyWebController extends Controller
     public function destroy(int $id, DeleteThirdPartyHandler $handler): JsonResponse|HttpResponse
     {
         try {
-            DB::connection($this->connection())->transaction(function () use ($id, $handler): void {
-                $handler->handle(new DeleteThirdPartyCommand($id));
-                $this->addresses->softDelete($id);
-            });
+            // El handler borra en una transacción el tercero, sus registros propios y sus extensiones.
+            $handler->handle(new DeleteThirdPartyCommand($id));
         } catch (ThirdPartyInUseException $e) {
             return response()->json(['message' => $e->getMessage()], 409);
         }

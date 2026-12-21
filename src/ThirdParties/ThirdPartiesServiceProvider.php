@@ -10,6 +10,7 @@ use Sodeker\Attachments\Contracts\AttachmentStoragePort;
 use Sodeker\ThirdParties\Catalog\Contracts\ResolveThirdPartyFormsContract;
 use Sodeker\ThirdParties\Support\Search\SearchRepositoryInterface;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\CreateThirdPartiesFromCatalogHandler;
+use Sodeker\ThirdParties\ThirdParties\Application\Handlers\DeleteThirdPartyHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\SaveThirdPartyAttachmentHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Handlers\UpdateThirdPartiesFromCatalogHandler;
 use Sodeker\ThirdParties\ThirdParties\Application\Services\AccountsListThirdPartyVoucherDetailsService;
@@ -56,6 +57,7 @@ use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyAccountReceivablesCont
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyAccountsListVoucherDetailsContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyDisplayContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyEditBlockerContract;
+use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionRemovalContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionSaverContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyExtensionViewContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\ThirdPartyIdResolverContract;
@@ -121,6 +123,7 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
             $tenant($app),
             array_values((array) $app['config']->get('doma-third-parties.usage.ignored_table_prefixes', [])),
             (array) $app['config']->get('doma-third-parties.usage.extra_references', []),
+            array_values((array) $app['config']->get('doma-third-parties.usage.extension_tables', [])),
         ));
 
         // Repositorios propios.
@@ -163,6 +166,15 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
         ));
         $this->app->bind(AccountsListThirdPartyVoucherDetailsService::class, static fn ($app): AccountsListThirdPartyVoucherDetailsService => new AccountsListThirdPartyVoucherDetailsService(
             $app->tagged(ThirdPartyAccountsListVoucherDetailsContract::class),
+        ));
+
+        // Eliminar: el tercero, sus registros propios y sus extensiones, si nadie los usa.
+        $this->app->bind(DeleteThirdPartyHandler::class, static fn ($app): DeleteThirdPartyHandler => new DeleteThirdPartyHandler(
+            $app->make(ThirdPartyRepositoryInterface::class),
+            $app->make(ThirdPartyUsageRepositoryInterface::class),
+            $app->make(ThirdPartyAddressRepositoryInterface::class),
+            $app->tagged(ThirdPartyExtensionRemovalContract::class),
+            $tenant($app),
         ));
 
         // Extensiones del tercero (Empleado…): despacho por código de formulario.

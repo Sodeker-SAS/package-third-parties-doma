@@ -23,6 +23,14 @@ cada campo en `errors['extensions.employees.<campo>']` (`error_code`
   `CESANTIAS` («Debe ser un tercero de tipo EPS.»). En la vista, cada campo busca solo
   terceros de su tipo.
 
+## Al eliminar el tercero
+
+`EmployeeExtensionRemovalService` (`ThirdPartyExtensionRemovalContract`) impide eliminar el
+tercero si algo usa al colaborador: contratos, nóminas, vacaciones, horas extra, comisiones,
+novedades, desprendibles o nómina electrónica. Si nada lo usa, lo borra lógicamente con sus
+familiares, su escolaridad y sus adjuntos, en la transacción del tercero. Las tablas se
+configuran en `doma-third-parties.usage.employees`.
+
 ## Ejemplo
 
 ```php

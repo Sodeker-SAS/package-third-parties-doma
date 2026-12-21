@@ -23,6 +23,15 @@ interface EmployeeExtensionRepositoryInterface
      */
     public function thirdPartyIdsWithEmployee(array $thirdPartyIds): array;
 
+    /**
+     * ¿Otro registro usa al colaborador de este tercero (contratos, nómina, vacaciones,
+     * novedades…)? Sus datos propios (familiares, escolaridad) no cuentan.
+     */
+    public function isUsedOutsideExtension(int $thirdPartyId): bool;
+
+    /** Borra lógicamente al colaborador del tercero y sus datos propios. */
+    public function softDeleteByThirdPartyId(int $thirdPartyId, \DateTimeInterface $at): void;
+
     public function save(EmployeeExtension $employee, ?int $actorUserId): EmployeeExtension;
 
     /** @return list<FamilyMember> */

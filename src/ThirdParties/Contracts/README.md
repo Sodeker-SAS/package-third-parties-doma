@@ -400,3 +400,48 @@ utilidades (`createThirdPartyAttachmentsState`,
 Antes de guardar el tercero, la página revisa los documentos por subir con
 `attachmentsIssue()` de `ThirdPartyForm` (o con `pendingAttachmentsIssue`): un tipo
 que vence exige su fecha de vencimiento.
+
+# Punto de extensión — Eliminar el tercero (`ThirdPartyExtensionRemovalContract`)
+
+Eliminar un tercero es borrado lógico y solo si nadie lo usa. `DeleteThirdPartyHandler`
+lo revisa solo al intentar eliminar, sobre ese tercero, y separa las tablas que apuntan a
+`shd_third_parties.id` (las descubre por sus llaves foráneas) en tres grupos:
+
+| Grupo | Tablas | Al eliminar |
+|---|---|---|
+| Usos | Todo lo que no es del tercero ni de una extensión (comprobantes, saldos, productos, `shd_user_third_parties`, `company`…), más `usage.extra_references` | Una fila vigente lanza `ThirdPartyInUseException` (409 en la web) |
+| Propias | Prefijos de `usage.ignored_table_prefixes` (`shd_third_party_`) y la dirección | Se borran lógicamente con él; las tablas sin `deleted_at` (bitácora) se conservan |
+| Extensiones | `usage.extension_tables` (`irs_employees`) | Cada extensión responde con este contrato |
+
+## Firma
+
+```php
+interface ThirdPartyExtensionRemovalContract
+{
+    public function isInUse(int $thirdPartyId): bool;
+    public function softDelete(int $thirdPartyId, \DateTimeInterface $at): void;
+}
+```
+
+- `isInUse`: ¿otro registro usa los datos de la extensión de este tercero? Si responde
+  `true`, el tercero no se elimina.
+- `softDelete`: borra lógicamente la extensión y sus datos propios. Corre en la misma
+  transacción y con la misma fecha que el tercero.
+
+## Extensión Empleado
+
+`EmployeeExtensionRemovalService` toma como uso del colaborador todo lo que apunta a
+`irs_employees.id` (contratos, nóminas, vacaciones, horas extra, comisiones) y las columnas
+sin llave foránea de `usage.employees.extra_references` (novedades, desprendibles, nómina
+electrónica). Sus datos propios (`usage.employees.own_tables`: familiares, escolaridad,
+adjuntos) no cuentan y se borran con él.
+
+## Una extensión nueva
+
+```php
+// Provider del módulo de la extensión
+$this->app->tag(MiExtensionRemovalService::class, ThirdPartyExtensionRemovalContract::class);
+```
+
+Y su tabla en `doma-third-parties.usage.extension_tables`. Sin eso, su tabla cuenta como uso
+y ningún tercero con esa extensión se puede eliminar.
