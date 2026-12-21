@@ -4,6 +4,15 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.4.1] - 2026-12-21
+
+No obliga a ajustar las apps.
+
+### Cambiado
+
+- Mensaje de tercero en uso (`ThirdPartyInUseException`, también en el API): «Tercero en uso,
+  no se puede eliminar.»
+
 ## [0.4.0] - 2026-12-21
 
 Tipos tercero base con código fijo en todas las empresas, listados y autocompletar filtrados por
