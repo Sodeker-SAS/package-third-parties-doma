@@ -18,6 +18,8 @@ final readonly class ThirdPartyFormDefinition
     /**
      * @param  list<ThirdPartyFormFieldDefinition>  $fields
      * @param  list<ThirdPartyDocumentCategoryDefinition>  $documentCategories
+     * @param  ?string  $module  módulo extensión que guarda el formulario (código del catálogo de permisos)
+     * @param  list<string>  $baseTypes  tipos base que nacen ligados a ese módulo y a este formulario
      */
     public function __construct(
         public string $code,
@@ -27,6 +29,8 @@ final readonly class ThirdPartyFormDefinition
         public array $fields,
         public array $documentCategories,
         public ?string $requiresApp = null,
+        public ?string $module = null,
+        public array $baseTypes = [],
     ) {}
 
     /** @param list<string> $contractedAppSlugs */

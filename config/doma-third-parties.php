@@ -33,6 +33,15 @@ return [
     ],
 
     /*
+     * Formularios de extensión que no son del paquete: los de un módulo extensión que vive
+     * en una app (sus campos, el módulo que los guarda y los tipos base que nacen ligados a
+     * él). La app agrega aquí su archivo; Suite agrega la copia de cada uno, que versiona en
+     * `database/third-party-forms/<app>/`, para que Sódeker los configure en Tipos Tercero.
+     * Mismo formato que los del paquete.
+     */
+    'app_forms' => [],
+
+    /*
      * Terceros sin tipo. Solo el módulo Terceros de Suite crea o deja terceros sin
      * tipo (uso genérico); en cualquier otro módulo el tercero lleva al menos uno de
      * los tipos del módulo.

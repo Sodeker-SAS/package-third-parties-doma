@@ -61,6 +61,8 @@ final class FileThirdPartyFormCatalogRepository implements ThirdPartyFormCatalog
                 ), $category['types'] ?? []),
             ), $form['document_categories'] ?? []),
             requiresApp: isset($form['requires_app']) ? (string) $form['requires_app'] : null,
+            module: isset($form['module']) ? (string) $form['module'] : null,
+            baseTypes: array_values(array_map(static fn (mixed $code): string => strtoupper(trim((string) $code)), (array) ($form['base_types'] ?? []))),
         );
     }
 }
