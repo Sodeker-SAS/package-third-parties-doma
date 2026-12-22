@@ -27,11 +27,12 @@ de código: filtrar por su código siempre funciona.
 | `Driver` | `CONDUCTOR` | Conductor | — |
 | `Promoter` | `PROMOTOR` | Promotor | — |
 | `RealEstate` | `INMOB` | Inmobiliaria | — |
+| `Owner` | `PROPIETARIO` | Propietario | — |
 
 ```php
 BaseThirdPartyType::Customer->value;        // 'CLIENTE'
 BaseThirdPartyType::fromCode(' cliente ');  // Customer (sin importar mayúsculas ni espacios)
-BaseThirdPartyType::codes();                // los 14 códigos
+BaseThirdPartyType::codes();                // los 15 códigos
 BaseThirdPartyType::Employee->extension();  // ['module' => 'employees', 'form' => 'employees']
 ```
 

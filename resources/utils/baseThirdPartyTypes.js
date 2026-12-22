@@ -21,6 +21,7 @@ export const BASE_THIRD_PARTY_TYPES = Object.freeze({
     DRIVER: 'CONDUCTOR',
     PROMOTER: 'PROMOTOR',
     REAL_ESTATE: 'INMOB',
+    OWNER: 'PROPIETARIO',
 });
 
 /**
