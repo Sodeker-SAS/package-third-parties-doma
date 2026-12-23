@@ -7,7 +7,7 @@ namespace Sodeker\ThirdParties\Employees\Application\Handlers;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
+use Sodeker\ThirdParties\Employees\Contracts\EmployeeEntityThirdPartyType;
 use Sodeker\ThirdParties\Employees\Contracts\SyncEmployeeUserContract;
 use Sodeker\ThirdParties\Employees\Domain\Entities\EmployeeExtension;
 use Sodeker\ThirdParties\Employees\Domain\Entities\FamilyMember;
@@ -27,16 +27,6 @@ use Sodeker\ThirdParties\ThirdParties\Contracts\FilterThirdPartiesByTypeContract
  */
 final class SaveEmployeeExtensionHandler
 {
-    /** Campo de la entidad => tipo tercero base que debe tener su tercero. */
-    private const ENTITY_TYPES = [
-        'bankId' => BaseThirdPartyType::Bank,
-        'epsId' => BaseThirdPartyType::Eps,
-        'arlId' => BaseThirdPartyType::Arl,
-        'afpId' => BaseThirdPartyType::Afp,
-        'ccfId' => BaseThirdPartyType::Ccf,
-        'layoffId' => BaseThirdPartyType::Severance,
-    ];
-
     public function __construct(
         private EmployeeExtensionRepositoryInterface $employees,
         private SyncEmployeeUserContract $users,
@@ -83,13 +73,13 @@ final class SaveEmployeeExtensionHandler
     private function assertEntityTypes(EmployeeData $data): void
     {
         $messages = [];
-        foreach (self::ENTITY_TYPES as $field => $type) {
+        foreach (EmployeeEntityThirdPartyType::byField() as $field => $type) {
             $id = $data->{$field};
             if ($id === null || $id <= 0) {
                 continue;
             }
             if ($this->thirdPartyTypes->idsWithTypes([$id], [$type->value]) === []) {
-                $messages[$field] = 'Debe ser un tercero de tipo '.$type->defaultName().'.';
+                $messages[$field] = 'Debe ser un tercero de tipo '.$type->label().'.';
             }
         }
 

@@ -64,7 +64,7 @@ administra Suite.
 ```
 
 ```bash
-docker compose exec php composer require sodeker/third-parties-doma:^0.4
+docker compose exec php composer require sodeker/third-parties-doma:^0.6
 ```
 
 El resto (Vite, variables de entorno como `ATTACHMENTS_APP_PREFIX`, rutas y permisos) está en

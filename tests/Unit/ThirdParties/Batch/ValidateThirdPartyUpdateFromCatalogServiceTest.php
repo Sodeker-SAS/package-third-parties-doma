@@ -20,7 +20,8 @@ use Sodeker\ThirdParties\ThirdParties\Domain\ValueObjects\ThirdPartyCatalogSnaps
  *  - departamento '05' (7); ciudades '05001' (15) y '05002' (16);
  *  - responsabilidades '48' (4) y '49' (6); tipos de correo '01' (9) y '02' (10).
  */
-function makeThirdPartyUpdateValidator(): ValidateThirdPartyUpdateFromCatalogService
+/** @param  array<int, string>  $inactiveTypes  tipos inactivos: id => descripción */
+function makeThirdPartyUpdateValidator(array $inactiveTypes = []): ValidateThirdPartyUpdateFromCatalogService
 {
     $catalogs = new FakeSharedCatalog(
         thirdPartyTypes: ['PROVEEDOR' => 3, '05' => 5],
@@ -32,6 +33,7 @@ function makeThirdPartyUpdateValidator(): ValidateThirdPartyUpdateFromCatalogSer
             '49' => ['id' => 6, 'description' => 'Régimen 6'],
         ],
         emailTypes: ['01' => 9, '02' => 10],
+        inactiveThirdPartyTypes: $inactiveTypes,
     );
 
     $legislation = Mockery::mock(LegislationTypeRepositoryInterface::class);
@@ -202,6 +204,25 @@ it('agrega el tipo de tercero sin quitar los que ya tiene', function () {
     $result = makeThirdPartyUpdateValidator()->execute(updateSnapshot(), [
         'identification_number' => '1020304050',
         'third_party_types' => ['05'],
+    ]);
+
+    expect($result->errors)->toBe([])
+        ->and($result->changes)->toBe(['third_party_types' => ['old' => [3], 'new' => [3, 5]]]);
+});
+
+it('no agrega un tipo inactivo que el tercero no tenía', function () {
+    $result = makeThirdPartyUpdateValidator([5 => 'Conductor'])->execute(updateSnapshot(), [
+        'identification_number' => '1020304050',
+        'third_party_types' => ['05'],
+    ]);
+
+    expect($result->errors)->toBe(['El tipo tercero «Conductor» está inactivo: no se puede asignar.']);
+});
+
+it('conserva el tipo inactivo que el tercero ya tiene', function () {
+    $result = makeThirdPartyUpdateValidator([3 => 'Proveedor'])->execute(updateSnapshot(), [
+        'identification_number' => '1020304050',
+        'third_party_types' => ['PROVEEDOR', '05'],
     ]);
 
     expect($result->errors)->toBe([])

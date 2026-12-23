@@ -14,6 +14,13 @@ interface ThirdPartyTypesLinksRepositoryInterface // Es el contrato que describe
     public function update(array $payload): void; // Actualiza la entidad (update) pasando un array con thirdPartyId, thirdPartyTypesId y actorId.
 
     /**
+     * Tipos vigentes del tercero, activos o no.
+     *
+     * @return list<int>
+     */
+    public function typeIdsOf(int $thirdPartyId): array;
+
+    /**
      * Terceros con un tipo vigente de código `$typeCode` (filtro de los buscadores).
      *
      * @return list<int>

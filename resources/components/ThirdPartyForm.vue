@@ -348,6 +348,17 @@
                 return [this.selectedIdentificationType?.description, number].filter(Boolean).join(' ');
             },
             /** Tipos marcados, para el encabezado. */
+            /**
+             * Tipos que el selector ofrece: los activos y los que el tercero ya tiene. Un
+             * tipo inactivo no se asigna a un tercero que no lo tenía, pero el que ya lo
+             * tiene lo conserva (se ve marcado como inactivo).
+             */
+            assignableTypes() {
+                const kept = new Set([...this.initialTypeIds, ...this.selectedTypeIds]);
+                return this.thirdPartyTypes
+                    .filter((type) => type.active !== false || kept.has(String(type.id)))
+                    .map((type) => (type.active === false ? { ...type, description: `${type.description} (inactivo)` } : type));
+            },
             selectedTypeNames() {
                 return this.thirdPartyTypes
                     .filter((type) => this.selectedTypeIds.includes(String(type.id)))
@@ -912,7 +923,7 @@
             <template v-if="showTypesPicker" #types>
                 <div data-form-error-anchor="thirdPartyTypesId">
                     <ThirdPartyTypesPicker
-                        :types="thirdPartyTypes"
+                        :types="assignableTypes"
                         :selected-ids="selectedTypeIds"
                         :tabs-of="typeTabs"
                         :locked-ids="protectedTypeIds"
@@ -980,7 +991,7 @@
                         <label for="sel_tipo_tercero" class="form-label">Tipos Tercero</label>
                         <Select2
                             v-model="form.thirdPartyTypesId"
-                            :options="thirdPartyTypes"
+                            :options="assignableTypes"
                             :multiple="true"
                             value-field="id"
                             text-field="description"

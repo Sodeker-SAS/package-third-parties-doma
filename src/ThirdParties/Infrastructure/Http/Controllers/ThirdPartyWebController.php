@@ -472,10 +472,16 @@ final class ThirdPartyWebController extends Controller
         ];
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * Tipos de la empresa, también los inactivos: el tercero que ya tiene uno conserva
+     * sus pestañas y se puede filtrar por él; el selector del formulario solo ofrece
+     * los activos para asignar.
+     *
+     * @return list<array<string, mixed>>
+     */
     private function types(): array
     {
-        return array_map(static fn (ThirdPartyTypeDTO $type): array => $type->toArray(), $this->typesWithForms->execute());
+        return array_map(static fn (ThirdPartyTypeDTO $type): array => $type->toArray(), $this->typesWithForms->execute(onlyActive: false));
     }
 
     /** @return list<array<string, mixed>> */

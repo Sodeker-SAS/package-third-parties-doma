@@ -16,6 +16,10 @@ return [
     'sort_order' => 30,
     // Mientras guarde en tablas de Iris (`irs_employees`…), solo aplica en empresas con Iris.
     'requires_app' => 'iris',
+    // Módulo que guarda la extensión y tipo base que nace ligado a él (EMPLEADO). El
+    // seeder de tipos de Suite liga el tipo al módulo y al formulario en todas las empresas.
+    'module' => 'employees',
+    'base_types' => ['EMPLEADO'],
     'fields' => [
         ['code' => 'birthDate', 'name' => 'Fecha Nacimiento', 'section' => 'personal'],
         ['code' => 'genderId', 'name' => 'Género', 'section' => 'personal'],
