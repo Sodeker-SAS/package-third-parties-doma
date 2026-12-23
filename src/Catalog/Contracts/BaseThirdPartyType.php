@@ -35,6 +35,7 @@ enum BaseThirdPartyType: string
     case Driver = 'CONDUCTOR';
     case Promoter = 'PROMOTOR';
     case RealEstate = 'INMOB';
+    case Owner = 'PROPIETARIO';
 
     /** Nombre con que nace el tipo en una empresa que no lo tenía. */
     public function defaultName(): string
@@ -54,6 +55,7 @@ enum BaseThirdPartyType: string
             self::Driver => 'Conductor',
             self::Promoter => 'Promotor',
             self::RealEstate => 'Inmobiliaria',
+            self::Owner => 'Propietario',
         };
     }
 
