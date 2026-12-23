@@ -4,6 +4,37 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.5.0] - 2026-12-22
+
+No obliga a ajustar las apps.
+
+### Agregado
+
+- Tipo base `PROPIETARIO` (`BaseThirdPartyType::Owner`, `BASE_THIRD_PARTY_TYPES.OWNER`),
+  con el nombre inicial «Propietario». Ya son 15 tipos base.
+- Módulos extensión que viven en una app, no en el paquete:
+  - `app_forms` en la configuración: la app suma al catálogo el formulario de su extensión, y
+    Suite la copia de cada uno (`database/third-party-forms/<app>/`).
+  - El formulario puede declarar `module` y `base_types`: los tipos base que nacen ligados a ese
+    módulo y a ese formulario.
+  - `ResolveBaseThirdPartyTypeExtensionsContract`: el módulo y el formulario de cada tipo base,
+    del paquete y de las apps. Lo usan el seeder de Suite y Tipos Tercero.
+  - `ModuleThirdPartyController`: crear, editar, completar y ver el tercero de cualquier módulo
+    extensión, con el módulo fijado en la ruta (`->defaults(...)`).
+
+### Cambiado
+
+- `ThirdPartyForm` solo abre la pestaña de una extensión que la app pinta (registrada con
+  `registerThirdPartyExtension` o llenada por slots). Antes, una extensión de otra app abría una
+  pestaña con «Sin datos adicionales.».
+
+### Qué hacer en cada app
+
+- Desplegar primero Suite y correr `php artisan tenant:migrate-all`: su migración vuelve a
+  correr el seeder de tipos base y crea `PROPIETARIO` en todas las empresas.
+- Suite pasa a ligar los tipos base con `ResolveBaseThirdPartyTypeExtensionsContract` en su
+  seeder y en Tipos Tercero, en lugar de `BaseThirdPartyType::extension()`.
+
 ## [0.4.1] - 2026-12-21
 
 No obliga a ajustar las apps.

@@ -401,6 +401,35 @@ Antes de guardar el tercero, la página revisa los documentos por subir con
 `attachmentsIssue()` de `ThirdPartyForm` (o con `pendingAttachmentsIssue`): un tipo
 que vence exige su fecha de vencimiento.
 
+# Pantallas de un módulo extensión de la app (`ModuleThirdPartyController`)
+
+Crear, guardar, editar, completar y ver el tercero de un módulo extensión que vive en una app,
+con la pestaña de su extensión. La app monta las rutas con su pila y su permiso, y fija el
+módulo con `->defaults(...)`:
+
+| Default | Obligatorio | Qué es |
+| --- | --- | --- |
+| `third_party_module` | Sí | Código del módulo. Sus tipos son los que Sódeker le asocia en Tipos Tercero |
+| `third_party_views` | Sí | Componentes Inertia de `create`, `edit` y `show` |
+| `third_party_form` | No (el del módulo) | Código del formulario de extensión que guarda el módulo |
+| `third_party_permission` | No (el del módulo) | Módulo de permisos para habilitar con «Editar» lo que ya tiene el tercero |
+
+| Acción | Qué hace |
+| --- | --- |
+| `create` · `store` | Página de crear y guardado. Con `id` en la petición se guarda sobre un tercero que ya existe |
+| `edit` · `update` | Editar el tercero, o completarlo si aún no está en el módulo |
+| `show` | Ficha del tercero con la pestaña de la extensión |
+| `identificationSuggestions` · `existing` · `validateIdentification` | Sugerencias por identificación y «Usar tercero» sobre uno que ya existe; `inModule` dice si ya está en el módulo |
+
+Lo propio del módulo lo pone la app con dos puntos de extensión etiquetados en su provider:
+`ThirdPartyExtensionSaverContract` (guarda `extensions.<formulario>`) y
+`ThirdPartyExtensionViewContract` (`options()` de la pestaña y `state()` de lo guardado; `null`
+si el tercero no está en el módulo). La app también enlaza `ModulePermissionGatewayInterface`
+con su permiso de Suite: sin él, «Editar» nunca se habilita.
+
+Un tercero que ya está en el módulo no se vuelve a crear: 409 con
+`THIRD_PARTY_ALREADY_IN_MODULE`.
+
 # Punto de extensión — Eliminar el tercero (`ThirdPartyExtensionRemovalContract`)
 
 Eliminar un tercero es borrado lógico y solo si nadie lo usa. `DeleteThirdPartyHandler`

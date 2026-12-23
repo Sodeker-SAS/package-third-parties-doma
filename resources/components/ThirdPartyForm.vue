@@ -397,11 +397,16 @@
              * tipos elegidos. Sus secciones y su contenido salen del registro de
              * extensiones del paquete.
              */
-            /** Formularios de extensión que piden los tipos elegidos. */
+            /**
+             * Formularios de extensión que piden los tipos elegidos y que esta app pinta: los
+             * de una extensión que vive en otra app (sin componente registrado ni slots aquí)
+             * no abren pestaña.
+             */
             activeExtensionForms() {
                 if (!this.isTabs) return [];
                 return this.thirdPartyForms
                     .filter((form) => form.kind === 'extension'
+                        && this.hasExtensionUi(form.code)
                         && selectedTypesHaveForm(this.form.thirdPartyTypesId, this.thirdPartyTypes, form.code));
             },
             activeExtensionCodes() {
@@ -681,9 +686,14 @@
                     tabs.push({ code: TAX_TAB, name: 'Perfil Tributario' });
                 }
                 this.thirdPartyForms
-                    .filter((form) => form.kind === 'extension' && selectedTypesHaveForm(typeIds, this.thirdPartyTypes, form.code))
+                    .filter((form) => form.kind === 'extension' && this.hasExtensionUi(form.code) && selectedTypesHaveForm(typeIds, this.thirdPartyTypes, form.code))
                     .forEach((form) => tabs.push({ code: form.code, name: form.name }));
                 return tabs;
+            },
+            /** La app pinta la extensión: la registró o llena sus secciones por slots. */
+            hasExtensionUi(formCode) {
+                return !!thirdPartyExtension(formCode)
+                    || Object.keys(this.$slots).some((name) => name.startsWith(`extension-${formCode}-`));
             },
             /** Pestañas que abre un tipo, para la lista de «+ Tipo». */
             typeTabs(type) {

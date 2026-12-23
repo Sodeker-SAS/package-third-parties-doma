@@ -96,6 +96,7 @@ use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\Query
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyOptionRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\QueryThirdPartyUsageRepository;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Gateways\DenyAllModulePermissionGateway;
+use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ModuleThirdPartyController;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ThirdPartyWebController;
 
 /**
@@ -147,6 +148,7 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
         $this->app->bind(ListThirdPartyFormCatalogsContract::class, ListThirdPartyFormCatalogsService::class);
 
         $this->app->when(ThirdPartyWebController::class)->needs('$extensionViews')->giveTagged(ThirdPartyExtensionViewContract::class);
+        $this->app->when(ModuleThirdPartyController::class)->needs('$extensionViews')->giveTagged(ThirdPartyExtensionViewContract::class);
         $this->app->when(AutocompleteThirdPartiesService::class)->needs(SearchRepositoryInterface::class)->give(EloquentThirdPartyRepository::class);
         $this->app->when(SuggestThirdPartiesByIdentificationService::class)->needs(SearchRepositoryInterface::class)->give(EloquentThirdPartyRepository::class);
 
