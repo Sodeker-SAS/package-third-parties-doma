@@ -84,9 +84,13 @@ final class PrepareThirdPartyFromCatalogService
      * pasaron las reglas de forma: lo que falte o venga mal formado ya tiene su
      * error y aquí simplemente no se resuelve.
      *
+     * Un tipo tercero inactivo no se asigna: es un error, salvo que el tercero ya lo
+     * tenga (`$keptTypeCodes`, al actualizar).
+     *
      * @param  array<string, mixed>  $input
+     * @param  list<string>  $keptTypeCodes  códigos de los tipos que ya tiene el tercero
      */
-    public function execute(array $input): PrepareThirdPartyFromCatalogResult
+    public function execute(array $input, array $keptTypeCodes = []): PrepareThirdPartyFromCatalogResult
     {
         $errors = [];
         $validated = $this->normalizeCatalogInput($input);
@@ -137,6 +141,8 @@ final class PrepareThirdPartyFromCatalogService
             // tipos de tercero) ya la validó ResolveThirdPartyApiFormRulesService.
             // Aquí solo se resuelven los códigos de catálogo de lo que sí se envió.
             $thirdPartyTypesId = [];
+            $kept = array_map(static fn (mixed $code): string => strtoupper(trim((string) $code)), $keptTypeCodes);
+            $addedTypeIds = [];
             foreach ($validated['third_party_types'] ?? [] as $code) {
                 if (! is_scalar($code)) {
                     $errors[] = 'Cada tipo de tercero debe ser un código.';
@@ -148,7 +154,13 @@ final class PrepareThirdPartyFromCatalogService
                     $errors[] = "Tipo de tercero no encontrado: {$code}";
                 } else {
                     $thirdPartyTypesId[] = $typeId;
+                    if (! in_array(strtoupper(trim((string) $code)), $kept, true)) {
+                        $addedTypeIds[] = $typeId;
+                    }
                 }
+            }
+            foreach ($this->catalogs->inactiveThirdPartyTypes($addedTypeIds) as $description) {
+                $errors[] = "El tipo tercero «{$description}» está inactivo: no se puede asignar.";
             }
 
             if ($thirdPartyTypesId === [] && ! empty($validated['third_party_types'])) {

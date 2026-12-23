@@ -11,11 +11,11 @@ final class ListThirdPartyTypesForModuleService implements ListThirdPartyTypesFo
 {
     public function __construct(private readonly ThirdPartyCatalogSnapshot $catalog) {}
 
-    public function execute(string $moduleCode): array
+    public function execute(string $moduleCode, bool $onlyActive = true): array
     {
         $ids = [];
         foreach ($this->catalog->types() as $type) {
-            if ($type->active && $type->isUsedBy($moduleCode)) {
+            if (($type->active || ! $onlyActive) && $type->isUsedBy($moduleCode)) {
                 $ids[] = $type->id;
             }
         }

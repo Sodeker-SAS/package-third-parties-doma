@@ -21,13 +21,15 @@ use Sodeker\ThirdParties\ThirdParties\Domain\Services\ValidateThirdPartyTaxRegim
  * país '249' (no Colombia); responsabilidades '48' y 'O-13'; tipo de correo '01';
  * personas PN (1) y PJ (2).
  */
-function makeCentralThirdPartyValidator(): ValidateThirdPartyFromCatalogService
+/** @param  array<int, string>  $inactiveTypes  tipos inactivos: id => descripción */
+function makeCentralThirdPartyValidator(array $inactiveTypes = []): ValidateThirdPartyFromCatalogService
 {
     $catalogs = new FakeSharedCatalog(
         thirdPartyTypes: ['01' => 1, '05' => 5],
         countries: ['249' => 2],
         taxRegimeTypes: ['48' => ['id' => 4, 'description' => 'Responsable de IVA'], 'O-13' => ['id' => 6, 'description' => 'Gran contribuyente']],
         emailTypes: ['01' => 9],
+        inactiveThirdPartyTypes: $inactiveTypes,
     );
 
     $legislation = Mockery::mock(LegislationTypeRepositoryInterface::class);
@@ -120,6 +122,16 @@ it('reporta los tipos de tercero que no existen', function () {
         'Tipo de tercero no encontrado: 99',
         'Debe proporcionar al menos un tipo de tercero válido',
     ]);
+});
+
+it('no crea un tercero con un tipo inactivo', function () {
+    $result = makeCentralThirdPartyValidator([1 => 'Conductor'])->execute([
+        'third_party_types' => ['01'],
+        'company_name' => 'Proveedor X',
+    ]);
+
+    expect($result->success)->toBeFalse()
+        ->and($result->errors)->toBe(['El tipo tercero «Conductor» está inactivo: no se puede asignar.']);
 });
 
 it('ignora los campos que no son del tercero', function () {

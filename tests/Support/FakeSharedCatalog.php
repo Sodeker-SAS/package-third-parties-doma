@@ -34,11 +34,18 @@ final class FakeSharedCatalog implements SharedCatalogRepositoryInterface
         private readonly array $taxpayerTypes = ['PN' => 1, 'PJ' => 2],
         private readonly array $emailTypes = [],
         private readonly array $incompatibilities = [],
+        /** @var array<int, string> tipos inactivos: id => descripción */
+        private readonly array $inactiveThirdPartyTypes = [],
     ) {}
 
     public function thirdPartyTypeIdByCode(string $code): ?int
     {
         return $this->thirdPartyTypes[$code] ?? null;
+    }
+
+    public function inactiveThirdPartyTypes(array $ids): array
+    {
+        return array_intersect_key($this->inactiveThirdPartyTypes, array_flip($ids));
     }
 
     public function identificationTypeIdByCode(string $code): ?int

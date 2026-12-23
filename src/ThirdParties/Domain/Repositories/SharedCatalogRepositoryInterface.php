@@ -13,6 +13,15 @@ interface SharedCatalogRepositoryInterface
 {
     public function thirdPartyTypeIdByCode(string $code): ?int;
 
+    /**
+     * De los tipos tercero dados, los inactivos: un tipo inactivo no se asigna a un
+     * tercero que no lo tenía.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, string> id => descripción
+     */
+    public function inactiveThirdPartyTypes(array $ids): array;
+
     public function identificationTypeIdByCode(string $code): ?int;
 
     /** @return array<int, string> id => código DIAN de cada tipo de identificación */

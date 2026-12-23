@@ -138,6 +138,17 @@ final class EloquentThirdPartyTypesLinksRepository implements ThirdPartyTypesLin
             ->all();
     }
 
+    public function typeIdsOf(int $thirdPartyId): array
+    {
+        return ThirdPartyTypesLink::query()
+            ->where('third_party_id', $thirdPartyId)
+            ->pluck('third_party_type_id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function typeDescriptionsByThirdParty(array $thirdPartyIds): array
     {
         if ($thirdPartyIds === []) {

@@ -390,7 +390,7 @@ final class ModuleThirdPartyController extends Controller
         $canEdit = $this->permissions->can($this->permissionModule(), 'edit');
         abort_if($inModule && ! $canEdit, 403);
 
-        $shared = $this->sharedFields->isShared((array) ($saved['thirdPartyTypesId'] ?? []), $this->moduleTypes->execute($this->module()->module));
+        $shared = $this->sharedFields->isShared((array) ($saved['thirdPartyTypesId'] ?? []), $this->moduleTypes->execute($this->module()->module, onlyActive: false));
         $restricted = $shared || ! $canEdit;
         $locked = $restricted ? $this->sharedFields->filledGroups($saved) : [];
         // Sin el permiso de editar los adjuntos guardados no se quitan (la ruta lo exige).
@@ -409,7 +409,7 @@ final class ModuleThirdPartyController extends Controller
      */
     private function keepCurrentGroups(array $access): array
     {
-        $outOfScope = $this->resolveForms->forTypes($this->moduleTypes->execute($this->module()->module))->hasForm('taxProfile')
+        $outOfScope = $this->resolveForms->forTypes($this->moduleTypes->execute($this->module()->module, onlyActive: false))->hasForm('taxProfile')
             ? []
             : ThirdPartySharedFieldsPolicy::TAX_GROUPS;
 
@@ -472,12 +472,13 @@ final class ModuleThirdPartyController extends Controller
     /** @return array<string, mixed> */
     private function formProps(): array
     {
-        $moduleTypeIds = $this->moduleTypes->execute($this->module()->module);
+        $moduleTypeIds = $this->moduleTypes->execute($this->module()->module, onlyActive: false);
 
         return $this->catalogs->execute() + [
             // Solo los tipos que piden el formulario del módulo: no se eligen en la pantalla.
+            // También los inactivos: el tercero que ya los tiene conserva sus pestañas.
             'thirdPartyTypes' => array_values(array_filter(
-                array_map(static fn (ThirdPartyTypeDTO $type): array => $type->toArray(), $this->typesWithForms->execute()),
+                array_map(static fn (ThirdPartyTypeDTO $type): array => $type->toArray(), $this->typesWithForms->execute(onlyActive: false)),
                 static fn (array $type): bool => in_array((int) $type['id'], $moduleTypeIds, true),
             )),
             'thirdPartyForms' => $this->forms(),
@@ -501,7 +502,7 @@ final class ModuleThirdPartyController extends Controller
      */
     private function moduleTypeIds(Request $request): array
     {
-        $moduleTypeIds = $this->moduleTypes->execute($this->module()->module);
+        $moduleTypeIds = $this->moduleTypes->execute($this->module()->module, onlyActive: false);
         if ($moduleTypeIds === []) {
             throw ValidationException::withMessages([
                 'thirdPartyTypesId' => 'Configuración incompleta: el módulo no tiene un tipo tercero asociado.',
@@ -512,8 +513,12 @@ final class ModuleThirdPartyController extends Controller
         if ($requested !== []) {
             return $requested;
         }
-        if (count($moduleTypeIds) === 1) {
-            return $moduleTypeIds;
+        // Sin elegir, se asigna el único tipo activo del módulo. Si solo tiene uno y está
+        // inactivo, se asigna igual y al guardar se rechaza con su motivo.
+        $active = $this->moduleTypes->execute($this->module()->module);
+        $assignable = $active !== [] ? $active : $moduleTypeIds;
+        if (count($assignable) === 1) {
+            return $assignable;
         }
 
         throw ValidationException::withMessages([
@@ -524,7 +529,7 @@ final class ModuleThirdPartyController extends Controller
     /** @param list<int> $typeIds @return list<int> */
     private function otherTypeIds(array $typeIds): array
     {
-        return array_values(array_diff(array_map('intval', $typeIds), $this->moduleTypes->execute($this->module()->module)));
+        return array_values(array_diff(array_map('intval', $typeIds), $this->moduleTypes->execute($this->module()->module, onlyActive: false)));
     }
 
     /** El uuid de la ruta es el del tercero. */
