@@ -16,8 +16,9 @@ use Sodeker\ThirdParties\ThirdParties\Application\DTOs\ThirdPartiesListDTO;
  * `camelCase`.
  *
  * Filtro por tipo: `third_party_type_code` (un código o una lista, por ejemplo
- * `BaseThirdPartyType::Customer->value`) o `third_party_type_id` (un id o una
- * lista). Devuelve los terceros que tengan al menos uno de esos tipos. Falla
+ * `'CLIENTE'`: los tipos base los crea Suite con el mismo código en todas las
+ * empresas) o `third_party_type_id` (un id o una lista). Devuelve los terceros que
+ * tengan al menos uno de esos tipos, también si el tipo está inactivo. Falla
  * cerrado: una lista vacía, o códigos que la empresa no tiene, no devuelven
  * terceros.
  *

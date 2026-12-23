@@ -46,13 +46,12 @@ it('liga cada tipo base a su extensión: la del paquete y la que declara un form
         ->and($extensions->forCode('CLIENTE'))->toBeNull();
 });
 
-it('rechaza un formulario que liga un tipo que no es base, sin módulo o un tipo ya ligado', function (string $file, string $message): void {
+it('rechaza un formulario que liga tipos sin módulo o un tipo ya ligado', function (string $file, string $message): void {
     withAppForms($file);
 
     expect(fn () => app(ResolveBaseThirdPartyTypeExtensionsContract::class)->all())
         ->toThrow(InvalidThirdPartyFormCatalogException::class, $message);
 })->with([
-    'tipo que no es base' => ['notBaseTypeForm', 'no es un tipo base'],
     'sin módulo' => ['withoutModuleForm', 'sin el módulo'],
     'tipo ya ligado' => ['takenTypeForm', 'ya nace ligado'],
 ]);

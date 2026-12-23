@@ -20,7 +20,7 @@ interface SearchThirdPartyOptionsContract
      * Terceros activos por número de identificación (prefijo) o nombre.
      *
      * Con `$typeCodes` solo ofrece terceros que tengan al menos uno de esos tipos
-     * (por ejemplo `[BaseThirdPartyType::Eps->value]`). `null` busca entre todos; una
+     * (por ejemplo `['EPS']`), también si el tipo está inactivo. `null` busca entre todos; una
      * lista vacía, o códigos que la empresa no tiene, no ofrecen nada (falla cerrado).
      *
      * @param  list<string>|null  $typeCodes  códigos de tipo tercero

@@ -2,7 +2,13 @@
 
 Extensión Empleado del tercero (`irs_employees`): el módulo Colaboradores de Iris y el
 formulario de terceros de Suite la leen y la guardan con el paquete. El tipo del módulo es
-`EMPLEADO` (`BaseThirdPartyType::Employee`), ligado por el seeder al módulo `employees`.
+`EMPLEADO`, que el formulario Colaborador declara en `base_types`: el seeder de Suite lo
+liga al módulo `employees`.
+
+Cada entidad del colaborador lista y acepta solo terceros de su tipo base, con los códigos
+de `EmployeeEntityThirdPartyType` (`BANCO`, `EPS`, `ARL`, `AFP`, `CCF`, `CESANTIAS`). Son los
+únicos tipos que el paquete conoce: si una entidad nueva necesita otro tipo, se agrega aquí
+y en la lista de tipos base de Suite.
 
 | Contrato | Firma | Para qué |
 | --- | --- | --- |
