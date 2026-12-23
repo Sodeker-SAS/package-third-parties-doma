@@ -84,7 +84,11 @@ class ValidateThirdPartyUpdateFromCatalogService
         $toResolve = array_diff_key($sent, $invalidFields);
         $prepared = [];
         if ($toResolve !== []) {
-            $result = $this->prepare->execute($this->withCountryContext($toResolve, $merged));
+            // Los tipos que ya tiene el tercero se conservan aunque estén inactivos.
+            $result = $this->prepare->execute(
+                $this->withCountryContext($toResolve, $merged),
+                array_map('strval', (array) ($current->catalog['third_party_types'] ?? [])),
+            );
             $errors = [...$errors, ...$result->errors];
             $prepared = $result->prepared ?? [];
         }

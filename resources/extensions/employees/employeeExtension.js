@@ -4,25 +4,37 @@
  * obligatorios salen del catálogo (campos base del formulario y los que exige
  * cada tipo); fecha de nacimiento, género y tipo de sangre los exige siempre la tabla.
  */
-import { BASE_THIRD_PARTY_TYPES } from '../../utils/baseThirdPartyTypes.js';
-
 export const EMPLOYEES_FORM = 'employees';
 
 export const ALWAYS_REQUIRED = ['birthDate', 'genderId', 'bloodTypeId'];
 
+/**
+ * Tipo tercero de cada entidad del colaborador. Espejo de
+ * `Sodeker\ThirdParties\Employees\Contracts\EmployeeEntityThirdPartyType` (PHP): son
+ * tipos base que Suite crea con estos códigos en todas las empresas.
+ */
+export const EMPLOYEE_ENTITY_TYPES = Object.freeze({
+    BANK: 'BANCO',
+    EPS: 'EPS',
+    ARL: 'ARL',
+    AFP: 'AFP',
+    CCF: 'CCF',
+    SEVERANCE: 'CESANTIAS',
+});
+
 /** El banco solo lista terceros de tipo Banco. */
-export const BANK_TYPE = BASE_THIRD_PARTY_TYPES.BANK;
+export const BANK_TYPE = EMPLOYEE_ENTITY_TYPES.BANK;
 
 /**
  * Entidades de seguridad social: campo del tercero, de su fecha de afiliación y tipo
  * tercero que lista (cada campo solo ofrece terceros de su tipo base).
  */
 export const SOCIAL_SECURITY = [
-    { key: 'eps', label: 'EPS', description: 'Salud', field: 'epsId', date: 'affiliationDateEps', type: BASE_THIRD_PARTY_TYPES.EPS },
-    { key: 'arl', label: 'ARL', description: 'Riesgos Laborales', field: 'arlId', date: 'affiliationDateArl', type: BASE_THIRD_PARTY_TYPES.ARL },
-    { key: 'afp', label: 'AFP', description: 'Pensión', field: 'afpId', date: 'affiliationDateAfp', type: BASE_THIRD_PARTY_TYPES.AFP },
-    { key: 'ccf', label: 'CCF', description: 'Caja Compensación', field: 'ccfId', date: 'affiliationDateCcf', type: BASE_THIRD_PARTY_TYPES.CCF },
-    { key: 'layoff', label: 'Cesantías', description: 'Fondo Cesantías', field: 'layoffId', date: 'affiliationDateLayoff', type: BASE_THIRD_PARTY_TYPES.SEVERANCE },
+    { key: 'eps', label: 'EPS', description: 'Salud', field: 'epsId', date: 'affiliationDateEps', type: EMPLOYEE_ENTITY_TYPES.EPS },
+    { key: 'arl', label: 'ARL', description: 'Riesgos Laborales', field: 'arlId', date: 'affiliationDateArl', type: EMPLOYEE_ENTITY_TYPES.ARL },
+    { key: 'afp', label: 'AFP', description: 'Pensión', field: 'afpId', date: 'affiliationDateAfp', type: EMPLOYEE_ENTITY_TYPES.AFP },
+    { key: 'ccf', label: 'CCF', description: 'Caja Compensación', field: 'ccfId', date: 'affiliationDateCcf', type: EMPLOYEE_ENTITY_TYPES.CCF },
+    { key: 'layoff', label: 'Cesantías', description: 'Fondo Cesantías', field: 'layoffId', date: 'affiliationDateLayoff', type: EMPLOYEE_ENTITY_TYPES.SEVERANCE },
 ];
 
 export const EMPLOYEE_SECTIONS = [

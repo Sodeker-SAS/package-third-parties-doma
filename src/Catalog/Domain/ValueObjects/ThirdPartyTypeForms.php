@@ -14,7 +14,7 @@ final readonly class ThirdPartyTypeForms
     /**
      * @param  array<string, list<string>>  $requiredFieldsByForm  código de formulario => campos que exige
      * @param  list<string>  $moduleCodes  módulos (extensiones de terceros) que usan el tipo
-     * @param  bool  $isBase  tipo base (`BaseThirdPartyType`): existe en todas las empresas y no se borra
+     * @param  bool  $isBase  tipo base: existe en todas las empresas con el mismo código y no se borra
      */
     public function __construct(
         public int $id,

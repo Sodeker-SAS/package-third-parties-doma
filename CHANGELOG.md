@@ -4,6 +4,55 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [0.6.0] - 2026-12-23
+
+Obliga a ajustar las apps que usaban `BaseThirdPartyType` o `BASE_THIRD_PARTY_TYPES` (hoy
+Suite e Iris).
+
+### Cambiado
+
+- **La lista de tipos base es de Suite**: la constante `BASE_TYPES` de su
+  `ThirdPartyTypesSeeder`. Un tipo base nuevo se agrega solo allí; el paquete no cambia ni
+  sube de versión, salvo que uno de sus componentes filtre por el tipo nuevo.
+- **Los tipos inactivos**: un tipo inactivo no se asigna a terceros nuevos, pero los que ya
+  lo tienen siguen igual. Lo hacen cumplir el guardado de los tipos
+  (`InactiveThirdPartyTypeException`, 422 con `error_code` `THIRD_PARTY_TYPE_INACTIVE` y el
+  mensaje en `thirdPartyTypesId`) y el API por catálogo (al crear y al actualizar).
+  - Las pantallas del paquete reciben también los tipos inactivos: el tercero que ya tiene
+    uno conserva sus pestañas, y el selector de tipos solo ofrece los activos y los que el
+    tercero ya tiene (marcados «inactivo»).
+  - `ListThirdPartyTypesForModuleContract::execute()` recibe `bool $onlyActive = true`: para
+    listar o editar terceros que ya existen se pide `onlyActive: false`.
+  - El listado y el buscador por tipo siguen trayendo a los terceros de un tipo inactivo.
+- El formulario Colaborador declara su tipo base (`'module' => 'employees'`,
+  `'base_types' => ['EMPLEADO']`), igual que los formularios de las apps.
+  `ResolveBaseThirdPartyTypeExtensionsContract` ya no valida que el código sea base: lo hace
+  el seeder de Suite contra su lista.
+
+### Agregado
+
+- `Employees\Contracts\EmployeeEntityThirdPartyType`: el tipo de cada entidad del colaborador
+  (`BANCO`, `EPS`, `ARL`, `AFP`, `CCF`, `CESANTIAS`), con `codes()`. En el frontend,
+  `EMPLOYEE_ENTITY_TYPES` de `resources/extensions/employees/employeeExtension.js`.
+
+### Retirado
+
+- `Catalog\Contracts\BaseThirdPartyType` y `BASE_THIRD_PARTY_TYPES` (con
+  `resources/utils/baseThirdPartyTypes.js`). `thirdPartySearchUrl` sigue exportado, ahora desde
+  `resources/utils/thirdPartySearchUrl.js`.
+
+### Qué hacer en cada app
+
+1. Donde se usaba `BaseThirdPartyType::X->value` o `BASE_THIRD_PARTY_TYPES.X`, usar el código
+   (por ejemplo `'CLIENTE'`) declarado en el módulo que filtra, o
+   `EmployeeEntityThirdPartyType::codes()` para las entidades del colaborador.
+2. Un listado de terceros de un módulo extensión que deba mostrar también a los de un tipo
+   inactivo pide `ListThirdPartyTypesForModuleContract::execute($module, onlyActive: false)`.
+3. Actualizar el paquete:
+   ```bash
+   composer update sodeker/third-parties-doma
+   ```
+
 ## [0.5.0] - 2026-12-22
 
 No obliga a ajustar las apps.

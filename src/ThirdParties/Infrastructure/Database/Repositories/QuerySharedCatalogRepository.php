@@ -21,6 +21,24 @@ final class QuerySharedCatalogRepository implements SharedCatalogRepositoryInter
         return $this->id($this->table('shd_third_party_types')->where('code', $code));
     }
 
+    public function inactiveThirdPartyTypes(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $inactive = [];
+        foreach ($this->table('shd_third_party_types')
+            ->whereIn('id', $ids)
+            ->where('status', '<>', '1')
+            ->orderBy('description')
+            ->get(['id', 'description']) as $type) {
+            $inactive[(int) $type->id] = (string) $type->description;
+        }
+
+        return $inactive;
+    }
+
     public function identificationTypeIdByCode(string $code): ?int
     {
         return $this->id($this->table('shd_identification_types')->where('code', $code));

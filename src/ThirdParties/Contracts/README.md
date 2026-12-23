@@ -20,7 +20,7 @@ public function execute(?array $filters = null, bool $matchAny = false): ThirdPa
 | `['columna' => 'valor']` | Filtra por columna de `shd_third_parties` (texto = ILIKE; id/uuid = exacto) |
 | `['columna' => [v1, v2]]` | WHERE IN |
 | `search` | Búsqueda global; en terceros apunta **solo** a `search_name` |
-| `third_party_type_code` | `string` o `array<string>`: terceros que tengan **alguno** de esos tipos, por código (sin importar mayúsculas). Es la forma de filtrar por tipo: los códigos base salen de `BaseThirdPartyType` |
+| `third_party_type_code` | `string` o `array<string>`: terceros que tengan **alguno** de esos tipos, por código (sin importar mayúsculas), también si el tipo está inactivo. Es la forma de filtrar por tipo: los tipos base los crea Suite con el mismo código en todas las empresas (`ThirdPartyTypesSeeder::BASE_TYPES`) |
 | `third_party_type_id` | `int` o `array<int>`: lo mismo, por id del tipo. Si llegan códigos e ids, basta con cumplir uno de los dos |
 | `include_change_history` | Si falta, `change_history` no participa como filtro |
 | `page` + `per_page` | Paginan. **Si faltan, devuelve TODOS sin límite** |
@@ -50,12 +50,11 @@ $rows = $this->list->execute()->getData();
 // Filtrado + paginado
 $dto = $this->list->execute(['search' => 'ACME', 'page' => 1, 'per_page' => 15]);
 
-// Solo clientes, o clientes y proveedores en el mismo listado
-use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
-
-$customers = $this->list->execute(['third_party_type_code' => BaseThirdPartyType::Customer->value])->getData();
+// Solo clientes, o clientes y proveedores en el mismo listado. El módulo que filtra
+// declara los códigos que usa (por ejemplo, una constante de su Domain).
+$customers = $this->list->execute(['third_party_type_code' => 'CLIENTE'])->getData();
 $both = $this->list->execute([
-    'third_party_type_code' => [BaseThirdPartyType::Customer->value, BaseThirdPartyType::Supplier->value],
+    'third_party_type_code' => ['CLIENTE', 'PROVEEDOR'],
     'search' => 'acme',
     'page' => 1,
     'per_page' => 20,
@@ -75,7 +74,7 @@ Devuelve, de los ids recibidos, los que tienen **alguno** de esos tipos (por có
 tipos ni vínculos borrados). Lista vacía de ids o de códigos: `[]`.
 
 ```php
-$valid = $this->thirdPartyTypes->idsWithTypes([$epsId], [BaseThirdPartyType::Eps->value]);
+$valid = $this->thirdPartyTypes->idsWithTypes([$epsId], ['EPS']);
 if ($valid === []) {
     // el tercero no es una EPS: rechazar el campo
 }
@@ -181,32 +180,28 @@ la usa (Suite: `thirdParties.search`; Iris: `employees.thirdParties.search`).
   ruta busca en lo que pida el navegador.
 
 ```php
-use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ThirdPartySearchController;
 
 Route::get('/third-parties/search', [ThirdPartySearchController::class, 'search'])
     ->middleware('suite.permission:invoices,view')
-    ->defaults('third_party_types', [
-        BaseThirdPartyType::Customer->value,
-        BaseThirdPartyType::SalesAdvisor->value,
-    ])
+    ->defaults('third_party_types', ['CLIENTE', 'COMERCIAL'])
     ->name('invoices.thirdParties.search');
 ```
 
-En la vista, la URL de cada campo se arma con `thirdPartySearchUrl` y los códigos de
-`BASE_THIRD_PARTY_TYPES` (exportados por `@doma-third-parties`):
+En la vista, la URL de cada campo se arma con `thirdPartySearchUrl` (exportado por
+`@doma-third-parties`) y el código del tipo:
 
 ```js
-import { BASE_THIRD_PARTY_TYPES, thirdPartySearchUrl } from '@doma-third-parties';
+import { thirdPartySearchUrl } from '@doma-third-parties';
 
-const customerUrl = thirdPartySearchUrl(route('invoices.thirdParties.search'), [BASE_THIRD_PARTY_TYPES.CUSTOMER]);
+const customerUrl = thirdPartySearchUrl(route('invoices.thirdParties.search'), ['CLIENTE']);
 // …/third-parties/search?types[]=CLIENTE
 ```
 
 ## Ejemplo
 
 ```php
-$options = $this->thirdParties->search('acme', [BaseThirdPartyType::Customer->value]);
+$options = $this->thirdParties->search('acme', ['CLIENTE']);
 $saved = $this->thirdParties->byIds([$bankId, $epsId]);
 ```
 

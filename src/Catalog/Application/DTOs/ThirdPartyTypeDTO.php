@@ -14,7 +14,7 @@ final readonly class ThirdPartyTypeDTO
      * @param  list<string>  $forms
      * @param  list<string>  $requiredFields
      * @param  list<string>  $modules  códigos de los módulos que usan el tipo
-     * @param  bool  $isBase  tipo base (`BaseThirdPartyType`): su código es el mismo en todas las empresas
+     * @param  bool  $isBase  tipo base: lo crea el seeder de Suite con el mismo código en todas las empresas
      */
     public function __construct(
         public int $id,

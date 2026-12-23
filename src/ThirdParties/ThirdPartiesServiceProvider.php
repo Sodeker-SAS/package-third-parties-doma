@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Sodeker\ThirdParties\ThirdParties;
 
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Sodeker\Attachments\Contracts\AttachmentStoragePort;
@@ -98,6 +100,7 @@ use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Repositories\Query
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Gateways\DenyAllModulePermissionGateway;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ModuleThirdPartyController;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Controllers\ThirdPartyWebController;
+use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Exceptions\RenderInactiveThirdPartyType;
 
 /**
  * Módulo ThirdParties: el tercero base. Datos de identificación, contacto,
@@ -244,5 +247,13 @@ final class ThirdPartiesServiceProvider extends ServiceProvider
                 ->prefix((string) $config->get('doma-third-parties.routes.api.prefix', 'api/v1'))
                 ->group(__DIR__.'/Infrastructure/Http/Routes/api.php');
         }
+
+        // Un tipo inactivo pedido para un tercero que no lo tenía responde 422 en
+        // todas las apps, lo guarde Terceros, Colaborador o un módulo extensión.
+        $this->callAfterResolving(ExceptionHandler::class, static function (ExceptionHandler $handler): void {
+            if ($handler instanceof Handler) {
+                $handler->renderable(new RenderInactiveThirdPartyType);
+            }
+        });
     }
 }

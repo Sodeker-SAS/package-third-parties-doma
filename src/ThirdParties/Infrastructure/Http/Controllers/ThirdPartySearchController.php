@@ -17,7 +17,7 @@ use Sodeker\ThirdParties\ThirdParties\Infrastructure\Http\Requests\SearchThirdPa
  * Tipos:
  *  - El campo pide sus tipos con `?types[]=EPS` (códigos de tipo tercero).
  *  - La app puede fijar en la ruta los tipos que se pueden buscar:
- *    `->defaults('third_party_types', [BaseThirdPartyType::Eps->value, ...])`. Entonces
+ *    `->defaults('third_party_types', ['EPS', 'ARL'])`. Entonces
  *    el campo solo busca dentro de ellos (sin `types`, en todos ellos) y lo que pida
  *    fuera de ellos no se ofrece. El navegador nunca amplía lo que la ruta permite.
  *  - Sin tipos en la ruta ni en la petición, busca entre todos los terceros.

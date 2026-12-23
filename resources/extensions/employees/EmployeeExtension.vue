@@ -3,7 +3,7 @@
     import RemoteAutocompleteField from '../../components/fields/RemoteAutocompleteField.vue';
     import DateField from '../../components/fields/DateField.vue';
     import { EMPLOYEES_FORM, ALWAYS_REQUIRED, BANK_TYPE, SOCIAL_SECURITY, createEmployeeState, createFamilyMember } from './employeeExtension.js';
-    import { thirdPartySearchUrl } from '../../utils/baseThirdPartyTypes.js';
+    import { thirdPartySearchUrl } from '../../utils/thirdPartySearchUrl.js';
 
     /**
      * Pestaña Colaborador del tercero (extensión `employees`). Pinta una sección

@@ -6,7 +6,6 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use Sodeker\ThirdParties\Catalog\Contracts\BaseThirdPartyType;
 use Sodeker\ThirdParties\ThirdParties\Contracts\FilterThirdPartiesByTypeContract;
 use Sodeker\ThirdParties\ThirdParties\Contracts\SearchThirdPartyOptionsContract;
 use Sodeker\ThirdParties\ThirdParties\Infrastructure\Database\Models\ThirdParty;
@@ -24,7 +23,7 @@ beforeEach(function (): void {
     $schema->create('shd_third_parties', fn (Blueprint $t) => [
         $t->id(), $t->string('full_name'), $t->string('identification_number')->nullable(), $t->char('status', 1), $t->softDeletes(),
     ]);
-    $schema->create('shd_third_party_types', fn (Blueprint $t) => [$t->id(), $t->string('code'), $t->string('description'), $t->softDeletes()]);
+    $schema->create('shd_third_party_types', fn (Blueprint $t) => [$t->id(), $t->string('code'), $t->string('description'), $t->char('status', 1)->default('1'), $t->softDeletes()]);
     $schema->create('shd_third_party_type_links', fn (Blueprint $t) => [$t->id(), $t->integer('third_party_id'), $t->integer('third_party_type_id'), $t->softDeletes()]);
 
     $db = DB::connection('tenant');
@@ -68,7 +67,14 @@ function typeFilteredIds(array $filters): array
 it('filtra el listado por uno o varios códigos, sin importar mayúsculas', function (): void {
     expect(typeFilteredIds(['third_party_type_code' => 'CLIENTE']))->toBe([1, 3])
         ->and(typeFilteredIds(['third_party_type_code' => ['cliente', 'PROVEEDOR']]))->toBe([1, 2, 3])
-        ->and(typeFilteredIds(['third_party_type_code' => BaseThirdPartyType::Eps->value]))->toBe([4]);
+        ->and(typeFilteredIds(['third_party_type_code' => 'EPS']))->toBe([4]);
+});
+
+it('un tipo inactivo sigue trayendo a los terceros que ya lo tienen', function (): void {
+    DB::connection('tenant')->table('shd_third_party_types')->where('code', 'PROVEEDOR')->update(['status' => '0']);
+
+    expect(typeFilteredIds(['third_party_type_code' => 'PROVEEDOR']))->toBe([2, 3])
+        ->and(array_column(app(SearchThirdPartyOptionsContract::class)->search('proveedor', ['PROVEEDOR']), 'id'))->toBe([2, 3]);
 });
 
 it('combina códigos e ids: basta con uno de los tipos', function (): void {
@@ -101,7 +107,7 @@ it('el buscador ofrece solo terceros de los tipos pedidos', function (): void {
 
 it('la ruta limita los tipos: el navegador no puede pedir otros', function (): void {
     Route::get('/test/entities/search', [ThirdPartySearchController::class, 'search'])
-        ->defaults('third_party_types', [BaseThirdPartyType::Eps->value, BaseThirdPartyType::Arl->value]);
+        ->defaults('third_party_types', ['EPS', 'ARL']);
     Route::get('/test/all/search', [ThirdPartySearchController::class, 'search']);
 
     $ids = fn (string $url): array => array_column($this->getJson($url)->assertOk()->json('data'), 'id');
