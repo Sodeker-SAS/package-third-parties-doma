@@ -232,7 +232,8 @@
                             key: `extension-${code}`,
                             label: names[code] ?? code,
                             icon: extension.icon ?? 'ri-briefcase-4-line',
-                            sections: sections.map((section) => (section.key === 'family' ? { ...section, count: (data.familyMembers ?? []).length } : section)),
+                            // Familiares se ve aparte, como Adjuntos.
+                            sections: sections.map((section) => (section.key === 'family' ? { ...section, count: (data.familyMembers ?? []).length, standalone: true } : section)),
                             component: extension.detailComponent,
                             data,
                         };

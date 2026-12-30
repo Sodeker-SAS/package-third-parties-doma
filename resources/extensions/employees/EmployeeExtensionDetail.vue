@@ -86,7 +86,7 @@
 </script>
 
 <template>
-    <div class="employee-detail">
+    <div class="employee-detail" :class="{ 'employee-detail--fill': section === 'family' }">
         <template v-if="shows('personal')">
             <h6 v-if="section === null" class="employee-detail__subhead">Datos Personales</h6>
             <DetailFields :fields="personalFields" class="mb-4" />
@@ -126,10 +126,11 @@
 
         <template v-if="shows('family')">
             <h6 v-if="section === null" class="employee-detail__subhead">Grupo Familiar</h6>
-            <div class="tp-grid employee-detail__grid">
+            <!-- Sola en su vista: a ras de la tarjeta y a todo el alto, como Adjuntos -->
+            <div class="tp-grid employee-detail__grid" :class="{ 'tp-grid--flush tp-grid--flush-top tp-grid--flush-bottom': section === 'family' }">
                 <table v-if="familyMembers.length" class="tp-grid__table">
                     <colgroup>
-                        <col :style="{ width: '48px' }">
+                        <col :style="{ width: section === 'family' ? 'calc(var(--tp-grid-gutter) + 32px)' : '48px' }">
                         <col>
                         <col :style="{ width: '20%' }">
                         <col :style="{ width: '18%' }">
@@ -162,8 +163,9 @@
                     </tbody>
                 </table>
                 <div v-else class="employee-detail__empty">
-                    <i class="ri-group-line" aria-hidden="true"></i>
-                    <p class="mb-0">Sin familiares registrados.</p>
+                    <span class="employee-detail__empty-badge" aria-hidden="true"><i class="ri-group-line"></i></span>
+                    <p class="employee-detail__empty-heading">Sin familiares registrados</p>
+                    <p class="mb-0">Aún no hay familiares ni beneficiarios. Puede agregarlos desde Editar.</p>
                 </div>
             </div>
         </template>
@@ -183,6 +185,24 @@
     margin-top: 0.5rem;
 }
 
+/* Familiares sola: la grilla llega al pie de la tarjeta y el vacío queda centrado. */
+.employee-detail--fill,
+.employee-detail--fill .employee-detail__grid {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
+.employee-detail--fill .employee-detail__empty {
+    flex: 1 1 auto;
+    justify-content: center;
+}
+
+/* Sin pie que cierre la tabla: la última fila conserva su línea. */
+.employee-detail--fill .tp-grid__table tbody tr:last-child td {
+    border-bottom: 1px solid var(--vz-border-color);
+}
+
 .employee-detail__empty {
     display: flex;
     flex-direction: column;
@@ -190,12 +210,27 @@
     padding: 1.25rem 1rem;
     font-size: 0.8125rem;
     color: var(--vz-secondary-color);
+    text-align: center;
 }
 
-.employee-detail__empty > i {
-    font-size: 1.5rem;
-    line-height: 1;
-    margin-bottom: 0.375rem;
+.employee-detail__empty-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-bottom: 1rem;
+    border-radius: 50%;
+    background-color: var(--vz-primary-bg-subtle);
+    color: var(--vz-primary);
+    font-size: 2rem;
+}
+
+.employee-detail__empty-heading {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--vz-heading-color, var(--vz-body-color));
 }
 
 @media (max-width: 767.98px) {

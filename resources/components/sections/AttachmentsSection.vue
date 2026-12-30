@@ -484,10 +484,18 @@
             @click="pick"
             @keydown.enter.prevent="pick"
         >
-            <i class="ri-upload-cloud-2-line" aria-hidden="true"></i>
-            <p v-if="editable" class="attachments-grid__empty-title">Arrastre los archivos aquí o haga clic para seleccionarlos</p>
-            <p v-else class="attachments-grid__empty-title">Sin documentos.</p>
-            <p v-if="editable && hint" class="attachments-grid__empty-hint">{{ hint }}</p>
+            <template v-if="readonly">
+                <!-- Ficha: aviso con más presencia, la lista ocupa toda la tarjeta -->
+                <span class="attachments-grid__empty-badge" aria-hidden="true"><i class="ri-folder-open-line"></i></span>
+                <p class="attachments-grid__empty-heading">Sin documentos</p>
+                <p class="attachments-grid__empty-hint">Aún no se han cargado documentos. Puede subirlos desde Editar.</p>
+            </template>
+            <template v-else>
+                <i class="ri-upload-cloud-2-line" aria-hidden="true"></i>
+                <p v-if="editable" class="attachments-grid__empty-title">Arrastre los archivos aquí o haga clic para seleccionarlos</p>
+                <p v-else class="attachments-grid__empty-title">Sin documentos.</p>
+                <p v-if="editable && hint" class="attachments-grid__empty-hint">{{ hint }}</p>
+            </template>
         </div>
 
         <div
@@ -794,6 +802,26 @@
     margin: 0 0 0.25rem;
     font-size: 0.8125rem;
     color: var(--vz-body-color);
+}
+
+.attachments-grid__empty-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-bottom: 1rem;
+    border-radius: 50%;
+    background-color: var(--vz-primary-bg-subtle);
+    color: var(--vz-primary);
+    font-size: 2rem;
+}
+
+.attachments-grid__empty-heading {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--vz-heading-color, var(--vz-body-color));
 }
 
 .attachments-grid__empty-hint {

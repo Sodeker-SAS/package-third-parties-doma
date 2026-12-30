@@ -26,8 +26,8 @@ eventos. Para llevar los botones arriba, cada app los pasa al slot `actions`.
   marca el que se ve al desplazarse. Correos,
   responsabilidades, actividades, condiciones, perfiles municipales, historial, entidades y
   familiares van en grillas como las del formulario. Mismos props; `extraTabs` va en un grupo
-  «Más» y `showTab()` acepta los nombres anteriores. Adjuntos sigue en el menú dentro de
-  Información Básica, pero se ve aparte, con la lista del formulario a todo el alto y la
+  «Más» y `showTab()` acepta los nombres anteriores. Adjuntos (en Información Básica) y
+  Familiares (en Colaborador) siguen en el menú en su grupo, pero se ven aparte, con la lista del formulario a todo el alto y la
   acción de descargar (`AttachmentsSection` recibe `downloadable`). En la lista de adjuntos, «Ver» y la
   miniatura abren las imágenes con Fancybox (en galería con las demás); otro archivo, en una
   pestaña nueva. `EmployeeExtensionDetail` recibe
