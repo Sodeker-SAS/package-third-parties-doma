@@ -20,11 +20,17 @@ eventos. Para llevar los botones arriba, cada app los pasa al slot `actions`.
   Siguiente, que recorren todas las secciones. La variante `sheet` y la ficha no cambian.
 - **Ficha (`ThirdPartyDetail`)**: el mismo diseño del formulario. Columna lateral fija con el
   perfil (foto con su estado en la píldora, nombre, identificación, tipos), el menú de
-  secciones y la firma (solo para ver, con Fancybox); a la derecha la sección abierta con su
-  título, los botones de la página (slot `actions`) y Anterior / Siguiente. Correos,
+  secciones y la firma (solo para ver, con Fancybox); a la derecha el grupo abierto con todas
+  sus secciones en bloques (título con ícono arriba y los datos en fila debajo, con el rótulo arriba; botón de copiar en número, dirección, teléfonos, correos y cuenta), los botones
+  de la página (slot `actions`) y el grupo anterior / siguiente. El menú lleva al bloque y
+  marca el que se ve al desplazarse. Correos,
   responsabilidades, actividades, condiciones, perfiles municipales, historial, entidades y
   familiares van en grillas como las del formulario. Mismos props; `extraTabs` va en un grupo
-  «Más» y `showTab()` acepta los nombres anteriores. `EmployeeExtensionDetail` recibe
+  «Más» y `showTab()` acepta los nombres anteriores. Adjuntos sigue en el menú dentro de
+  Información Básica, pero se ve aparte, con la lista del formulario a todo el alto y la
+  acción de descargar (`AttachmentsSection` recibe `downloadable`). En la lista de adjuntos, «Ver» y la
+  miniatura abren las imágenes con Fancybox (en galería con las demás); otro archivo, en una
+  pestaña nueva. `EmployeeExtensionDetail` recibe
   `section` (sin él pinta todo, como antes) y `ThirdPartyFormHeader`, `readonly`.
 - **Slot `actions`**: los botones de la página (Cancelar, Guardar) van arriba, a la derecha
   del título de la sección, que queda fijo al desplazarse. Opcional: sin él, la página sigue
@@ -117,6 +123,10 @@ eventos. Para llevar los botones arriba, cada app los pasa al slot `actions`.
 ### Quitado
 
 - `SectionNav`, pieza interna que reemplazó `FormNav`.
+
+### Corregido
+
+- **Dirección**: en el modal, la ciudad elegida mostraba su id en vez del nombre (las ciudades traen el nombre en `description`).
 
 ## [0.6.0] - 2026-12-23
 

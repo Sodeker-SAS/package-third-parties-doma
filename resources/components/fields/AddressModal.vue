@@ -205,7 +205,8 @@ export default {
             return list.map((option) => {
                 if (option !== null && typeof option === 'object') {
                     const id = option.id ?? option.value ?? '';
-                    const label = String(option.label ?? option.text ?? option.name ?? id).trim();
+                    // Las ciudades del catálogo traen el nombre en `description`.
+                    const label = String(option.label ?? option.text ?? option.name ?? option.description ?? id).trim();
                     return { id, label, text: label };
                 }
                 return { id: option, label: String(option), text: String(option) };

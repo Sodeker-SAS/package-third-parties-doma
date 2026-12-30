@@ -1,5 +1,7 @@
 <script>
     import { Tooltip } from 'bootstrap';
+    import { Fancybox } from '@fancyapps/ui/dist/fancybox/';
+    import '@fancyapps/ui/dist/fancybox/fancybox.css';
     import Select2 from '../fields/Select2.vue';
     import DateField from '../fields/DateField.vue';
     import {
@@ -80,6 +82,8 @@
             protectSaved: { type: Boolean, default: false },
             /** Solo ver: sin cargar, clasificar ni quitar. */
             readonly: { type: Boolean, default: false },
+            /** Acción para descargar cada documento guardado (la ficha). */
+            downloadable: { type: Boolean, default: false },
             /** Segunda línea de la zona de carga: formatos y peso que acepta la app. */
             hint: { type: String, default: 'PDF, JPG, PNG, Word, Excel o PowerPoint · máximo 10 MB por archivo' },
             /**
@@ -323,6 +327,20 @@
                 const removed = document.pending ? this.state.removed : [...this.state.removed, document.uuid];
                 this.update({ documents, removed });
             },
+            /**
+             * «Ver»: una imagen guardada se abre en grande con Fancybox, en galería con
+             * las demás imágenes de la lista; otro archivo, en una pestaña nueva.
+             */
+            view(document) {
+                if (!document.url) return;
+                if (!isImageAttachment(document)) {
+                    window.open(document.url, '_blank', 'noopener');
+                    return;
+                }
+                const images = this.visibleDocuments.filter((item) => item.url && !item.pending && isImageAttachment(item));
+                const index = Math.max(0, images.findIndex((item) => keyOf(item) === keyOf(document)));
+                Fancybox.show(images.map((item) => ({ src: item.url, type: 'image', caption: item.name })), { startIndex: index });
+            },
             thumbnail(document) {
                 if (!isImageAttachment(document)) return null;
                 return document.preview ?? (document.pending ? null : document.url ?? null);
@@ -400,7 +418,7 @@
     <div
         ref="grid"
         class="tp-grid attachments-grid"
-        :class="{ 'tp-grid--flush tp-grid--flush-top tp-grid--flush-bottom': flush, 'is-dragging': dragging }"
+        :class="{ 'tp-grid--flush tp-grid--flush-top tp-grid--flush-bottom': flush, 'is-dragging': dragging, 'is-readonly': readonly }"
         @dragenter.prevent="onDragOver"
         @dragover.prevent="onDragOver"
         @dragleave="onDragLeave"
@@ -512,7 +530,10 @@
                             <!-- Archivo -->
                             <td>
                                 <div class="d-flex align-items-center gap-2 attachments-grid__file">
-                                    <img v-if="thumbnail(document)" :src="thumbnail(document)" alt="" class="attachments-grid__thumb rounded flex-shrink-0">
+                                    <button v-if="thumbnail(document) && document.url && !document.pending" type="button" class="attachments-grid__thumb-btn flex-shrink-0" title="Ver imagen" aria-label="Ver imagen" @click="view(document)">
+                                        <img :src="thumbnail(document)" alt="" class="attachments-grid__thumb rounded">
+                                    </button>
+                                    <img v-else-if="thumbnail(document)" :src="thumbnail(document)" alt="" class="attachments-grid__thumb rounded flex-shrink-0">
                                     <span v-else class="attachments-grid__icon flex-shrink-0"><i :class="icon(document.extension)"></i></span>
                                     <div class="attachments-grid__name">
                                         <p class="mb-0 text-truncate fw-medium" tabindex="0" v-tooltip="document.name">{{ document.name }}</p>
@@ -564,11 +585,14 @@
                                 <span v-else class="text-muted">—</span>
                             </td>
 
-                            <!-- Acciones: ver y quitar -->
+                            <!-- Acciones: ver, descargar y quitar -->
                             <td v-if="columns > 3 + (hasCatalog ? 1 : 0)" class="text-center">
                                 <div class="d-inline-flex align-items-center gap-1">
-                                    <a v-if="document.url && !document.pending" :href="document.url" target="_blank" rel="noopener" class="attachments-grid__action" title="Ver documento" aria-label="Ver documento">
+                                    <a v-if="document.url && !document.pending" :href="document.url" target="_blank" rel="noopener" class="attachments-grid__action" title="Ver documento" aria-label="Ver documento" @click.prevent="view(document)">
                                         <i class="ri-eye-line"></i>
+                                    </a>
+                                    <a v-if="downloadable && document.url && !document.pending" :href="document.url" :download="document.name || ''" target="_blank" rel="noopener" class="attachments-grid__action" title="Descargar documento" aria-label="Descargar documento">
+                                        <i class="ri-download-2-line"></i>
                                     </a>
                                     <button v-if="!readonly && (document.pending || !protectSaved)" type="button" class="tp-grid__remove" :disabled="disabled" title="Quitar documento" aria-label="Quitar documento" @click="remove(document)">
                                         <i class="ri-delete-bin-line"></i>
@@ -719,6 +743,21 @@
     border-radius: var(--vz-border-radius, 0.25rem);
     background: var(--vz-secondary-bg, var(--vz-card-bg));
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* Miniatura de una imagen guardada: se abre en grande al tocarla. */
+.attachments-grid__thumb-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    border-radius: var(--vz-border-radius, 0.25rem);
+    cursor: zoom-in;
+}
+
+/* De solo lectura no hay pie («Subir archivos») que cierre la tabla: la última fila
+   conserva su línea inferior. */
+.attachments-grid.is-readonly .tp-grid__table tbody tr:last-child td {
+    border-bottom: 1px solid var(--vz-border-color);
 }
 
 /* Vacío: la grilla es la zona de carga, centrada en el alto disponible. */

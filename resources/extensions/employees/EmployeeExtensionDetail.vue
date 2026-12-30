@@ -5,10 +5,10 @@
     import { SOCIAL_SECURITY } from './employeeExtension.js';
 
     /**
-     * Ficha de la extensión Empleado: lo que guarda `GetEmployeeExtensionContract`,
-     * con la misma disposición que el formulario. Con `section` pinta solo esa
-     * sección (Datos Personales, Entidades o Familiares), como la ficha del tercero;
-     * sin ella, todas seguidas.
+     * Ficha de la extensión Empleado: lo que guarda `GetEmployeeExtensionContract`.
+     * Con `section` pinta solo esa sección (Datos Personales, Entidades o
+     * Familiares), dentro de su bloque en la ficha del tercero; sin ella, todas
+     * seguidas con su subtítulo.
      */
     export default {
         name: 'EmployeeExtensionDetail',
@@ -38,7 +38,7 @@
                     { label: 'Tipo sangre', value: l.bloodTypeId },
                     // Sin SAT o sin centros activos no hay centro de costos: no se muestra.
                     ...(l.costCenterCode ? [{ label: 'Centro costos', value: l.costCenterCode }] : []),
-                    { label: 'Correo nómina', value: d.payrollEmail },
+                    { label: 'Correo nómina', value: d.payrollEmail, href: d.payrollEmail ? `mailto:${d.payrollEmail}` : null, copy: !!d.payrollEmail, copyLabel: 'correo de nómina' },
                 ];
             },
             sizeFields() {
@@ -54,17 +54,17 @@
                 const d = this.data;
                 const l = this.labels;
                 return [
-                    { label: 'Banco', value: l.bankId, col: 'col-md-6' },
-                    { label: 'Tipo cuenta', value: l.accountTypeId, col: 'col-sm-6 col-md-3' },
-                    { label: 'Número cuenta', value: d.accountNumber, col: 'col-sm-6 col-md-3' },
+                    { label: 'Banco', value: l.bankId },
+                    { label: 'Tipo cuenta', value: l.accountTypeId },
+                    { label: 'Número cuenta', value: d.accountNumber, copy: !!d.accountNumber, copyLabel: 'número de cuenta' },
                 ];
             },
             arlFields() {
                 const arl = SOCIAL_SECURITY.find((entity) => entity.key === 'arl');
                 return [
-                    { label: 'ARL', value: this.labels[arl.field], col: 'col-md-6' },
-                    { label: 'Fecha afiliación', value: formatDate(this.data[arl.date]), col: 'col-sm-6 col-md-3' },
-                    { label: 'Nivel riesgo', value: this.labels.levelArl, col: 'col-sm-6 col-md-3' },
+                    { label: 'ARL', value: this.labels[arl.field] },
+                    { label: 'Fecha afiliación ARL', value: formatDate(this.data[arl.date]) },
+                    { label: 'Nivel riesgo', value: this.labels.levelArl },
                 ];
             },
             /** Las demás entidades, en la grilla como en el formulario. */
@@ -86,20 +86,17 @@
 </script>
 
 <template>
-    <div class="employee-detail" :class="{ 'employee-detail--fill': section === 'family' || section === 'entities' }">
+    <div class="employee-detail">
         <template v-if="shows('personal')">
-            <h6 class="text-uppercase fs-11 fw-semibold text-muted mb-3">Datos Personales</h6>
+            <h6 v-if="section === null" class="employee-detail__subhead">Datos Personales</h6>
             <DetailFields :fields="personalFields" class="mb-4" />
-            <h6 class="text-uppercase fs-11 fw-semibold text-muted mb-3">Tallas Dotación</h6>
-            <DetailFields :fields="sizeFields" col="col-sm-6 col-md-3" :class="{ 'mb-4': section === null }" />
+            <DetailFields :fields="sizeFields" :columns="4" :class="{ 'mb-4': section === null }" />
         </template>
 
         <template v-if="shows('entities')">
-            <h6 class="text-uppercase fs-11 fw-semibold text-muted mb-3">Pago Nómina</h6>
             <DetailFields :fields="bankFields" class="mb-4" />
-            <h6 class="text-uppercase fs-11 fw-semibold text-muted mb-3">Seguridad Social</h6>
             <DetailFields :fields="arlFields" class="mb-3" />
-            <div class="tp-grid employee-detail__grid" :class="section === 'entities' ? 'tp-grid--flush tp-grid--flush-bottom' : 'mb-4'">
+            <div class="tp-grid employee-detail__grid" :class="{ 'mb-4': section === null }">
                 <table class="tp-grid__table">
                     <colgroup>
                         <col :style="{ width: '30%' }">
@@ -128,11 +125,11 @@
         </template>
 
         <template v-if="shows('family')">
-            <h6 v-if="section === null" class="text-uppercase fs-11 fw-semibold text-muted mb-3">Grupo Familiar</h6>
-            <div class="tp-grid employee-detail__grid" :class="{ 'tp-grid--flush tp-grid--flush-top tp-grid--flush-bottom': section === 'family' }">
+            <h6 v-if="section === null" class="employee-detail__subhead">Grupo Familiar</h6>
+            <div class="tp-grid employee-detail__grid">
                 <table v-if="familyMembers.length" class="tp-grid__table">
                     <colgroup>
-                        <col :style="{ width: section === 'family' ? 'calc(var(--tp-grid-gutter) + 32px)' : '48px' }">
+                        <col :style="{ width: '48px' }">
                         <col>
                         <col :style="{ width: '20%' }">
                         <col :style="{ width: '18%' }">
@@ -174,29 +171,31 @@
 </template>
 
 <style scoped>
-/* Entidades y Familiares: la grilla llega al pie de la tarjeta; el vacío queda centrado. */
-.employee-detail--fill,
-.employee-detail--fill .employee-detail__grid {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
+/* Subtítulo dentro del bloque de la sección (Tallas, Pago Nómina, Seguridad Social). */
+.employee-detail__subhead {
+    margin: 0 0 0.75rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--vz-heading-color, var(--vz-body-color));
+}
+
+.employee-detail__subhead:not(:first-child) {
+    margin-top: 0.5rem;
 }
 
 .employee-detail__empty {
     display: flex;
-    flex: 1 1 auto;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 2rem 1rem;
+    padding: 1.25rem 1rem;
     font-size: 0.8125rem;
     color: var(--vz-secondary-color);
 }
 
 .employee-detail__empty > i {
-    font-size: 1.75rem;
+    font-size: 1.5rem;
     line-height: 1;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.375rem;
 }
 
 @media (max-width: 767.98px) {
