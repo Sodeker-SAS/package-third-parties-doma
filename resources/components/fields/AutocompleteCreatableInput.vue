@@ -43,6 +43,13 @@ export default {
 
     data() {
         return {
+            /**
+             * Nombre propio y al azar: Chrome ignora `autocomplete="off"` cuando el
+             * campo le parece de contacto (nombre «email», placeholder con «@»…) y
+             * ofrece los correos guardados del usuario encima de las sugerencias.
+             * Sin un nombre que reconozca, no lo autocompleta.
+             */
+            fieldName: `creatable-${Math.random().toString(36).slice(2, 10)}`,
             search: '',
             results: [],
             loading: false,
@@ -241,7 +248,17 @@ export default {
                 :class="{ 'form-control--validation-error': hasError }"
                 :placeholder="placeholder"
                 :disabled="disabled"
+                :name="fieldName"
                 autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore
+                data-form-type="other"
+                role="combobox"
+                aria-autocomplete="list"
+                :aria-expanded="open && optionsCount > 0 ? 'true' : 'false'"
                 @keydown="handleKeydown"
             />
             <span

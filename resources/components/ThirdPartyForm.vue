@@ -3,8 +3,7 @@
     import InputDialingCodes from './fields/InputDialingCodes.vue';
     import AddressModal from './fields/AddressModal.vue';
     import IdentificationNumberInput from './fields/IdentificationNumberInput.vue';
-    import TabNav from './layout/TabNav.vue';
-    import SectionNav from './layout/SectionNav.vue';
+    import FormNav from './layout/FormNav.vue';
     import TaxRutSection from './sections/TaxRutSection.vue';
     import TaxResponsibilitiesSection from './sections/TaxResponsibilitiesSection.vue';
     import TaxActivitiesSection from './sections/TaxActivitiesSection.vue';
@@ -81,10 +80,14 @@
     /**
      * Formulario de tercero (reutilizable por Create/Edit y Empresa).
      *
-     * `tabs` (por defecto): una tarjeta con pestañas arriba y, a la izquierda de
-     * cada pestaña, el submenú con sus secciones. Arriba de las pestañas, el
-     * encabezado (`ThirdPartyFormHeader`), con la misma cara que el de la ficha:
-     * foto, nombre, identificación, tipos y firma, que se editan ahí.
+     * `tabs` (por defecto): dos columnas. A la izquierda, fija al desplazarse, la
+     * tarjeta del perfil (`ThirdPartyFormHeader`: foto, nombre, identificación,
+     * tipos y firma, que se editan ahí) con el menú (`FormNav`): un grupo por
+     * pestaña y sus secciones debajo. A la derecha, la tarjeta de la sección
+     * abierta: su título, los campos y un pie con lo que falta en ella y los
+     * botones Anterior / Siguiente, que recorren todas las secciones en orden.
+     * Los botones de la página (Cancelar, Guardar) van en el slot `actions`, a la
+     * derecha del título, que queda fijo arriba al desplazarse.
      *  - Información Básica: los datos del tercero (Identificación, Dirección y
      *    Contacto) y las secciones de la página (`extraSections`, slots
      *    `section-<clave>`), p. ej. Adjuntos.
@@ -103,7 +106,6 @@
      * diligenciado en ellas (con confirmación). Sin tipos es un tercero base, de
      * uso genérico: solo Información Básica. Sin `editableTypes` (el módulo de
      * una app hija) el tipo es fijo y el encabezado solo lo muestra.
-     * Los botones van debajo de la tarjeta, en la página.
      *
      * `sheet`: secciones en filas, sin tarjeta, como la hoja de Empresa.
      *
@@ -115,8 +117,7 @@
             Select2,
             InputDialingCodes,
             AddressModal,
-            TabNav,
-            SectionNav,
+            FormNav,
             TaxRutSection,
             TaxResponsibilitiesSection,
             TaxActivitiesSection,
@@ -184,6 +185,15 @@
              */
             attachments: { type: Object, default: null },
             /**
+             * Documentos que acepta la app: extensiones (`.pdf,.docx`), peso máximo y el
+             * texto que los explica. Sin ellos, los valores por defecto de AttachmentsSection.
+             */
+            attachmentAccept: { type: String, default: null },
+            attachmentMaxSizeMb: { type: Number, default: null },
+            attachmentHint: { type: String, default: null },
+            /** Nombre del perfil mientras no se ha escrito ninguno (p. ej. «Nuevo colaborador»). */
+            newRecordLabel: { type: String, default: 'Nuevo tercero' },
+            /**
              * Opciones del perfil tributario que entrega el backend
              * (`ListTaxProfileOptionsContract`): tres estados, residencia, IVA,
              * concepto RUT, clases de actividad, condiciones, regímenes ICA e
@@ -233,6 +243,8 @@
         },
         data() {
             return {
+                /** Alto del formulario en `tabs` (px): lo que queda de pantalla desde donde empieza. */
+                viewportHeight: null,
                 activeTab: BASIC_TAB,
                 /** El usuario pidió editar lo que el tercero ya tiene. */
                 fieldsUnlocked: false,
@@ -281,6 +293,46 @@
                 };
             },
             /**
+             * Obligatorios que aplican hoy: los pendientes de una copia del formulario
+             * con todo vacío salvo lo que decide qué se exige (tipo de identificación,
+             * país y tipos de tercero). Así el total sigue las mismas reglas que las
+             * marcas del menú.
+             */
+            requiredFieldKeys() {
+                if (!this.isTabs) return [];
+                const keep = new Set(['identificationTypeId', 'countryId', 'thirdPartyTypesId']);
+                const blank = (value) => {
+                    if (Array.isArray(value)) return [];
+                    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, blank(item)]));
+                    return typeof value === 'boolean' ? value : '';
+                };
+                const empty = Object.fromEntries(Object.entries(this.form).map(([key, value]) => [key, keep.has(key) ? value : blank(value)]));
+                return Object.keys({
+                    ...collectThirdPartyExtensionErrors(empty, this.activeExtensionCodes, this.requirements),
+                    ...collectThirdPartyRequiredFieldErrors(empty, {
+                        identificationTypes: this.identificationTypes,
+                        countries: this.countries,
+                        thirdPartyTypes: this.thirdPartyTypes,
+                        thirdPartyForms: this.thirdPartyForms,
+                    }),
+                });
+            },
+            /** Todos los obligatorios llenos (o el formulario no exige ninguno). */
+            isComplete() {
+                return !this.completion || this.completion.missing === 0;
+            },
+            /** Avance del formulario: porcentaje de obligatorios bien llenos. */
+            completion() {
+                const keys = this.requiredFieldKeys;
+                if (!keys.length) return null;
+                const missing = keys.filter((key) => this.pendingFields[key] || this.errors[key]).length;
+                const percent = Math.round(((keys.length - missing) / keys.length) * 100);
+                const title = missing
+                    ? `${missing} de ${keys.length} campos obligatorios por llenar`
+                    : 'Todos los campos obligatorios están llenos';
+                return { percent, missing, total: keys.length, title };
+            },
+            /**
              * Marcas por sección: `errors`, campos que la validación rechazó (rojo), y
              * `pending`, campos pendientes que aún no se han validado (amarillo).
              */
@@ -314,9 +366,9 @@
             basicSections() {
                 const { errors, pending } = this.marksBySection;
                 return [
-                    { key: 'identification', label: 'Identificación', description: 'Documento y nombre', icon: 'ri-profile-line', errors: errors.identification, pending: pending.identification },
-                    { key: 'location', label: 'Dirección', description: 'Ubicación y dirección', icon: 'ri-map-pin-line', errors: errors.location, pending: pending.location },
-                    { key: 'contact', label: 'Contacto', description: 'Teléfonos y correos', icon: 'ri-phone-line', errors: errors.contact, pending: pending.contact },
+                    { key: 'identification', label: 'Identificación', description: 'Documento y nombre', icon: 'ri-profile-line', required: true, errors: errors.identification, pending: pending.identification },
+                    { key: 'location', label: 'Dirección', description: 'Ubicación y dirección', icon: 'ri-map-pin-line', required: this.requirements.countryId || this.requirements.address || this.isColombia, errors: errors.location, pending: pending.location },
+                    { key: 'contact', label: 'Contacto', description: 'Teléfonos y correos', icon: 'ri-phone-line', required: this.requirements.phoneNumber || this.requirements.emails, errors: errors.contact, pending: pending.contact },
                     ...(this.hasAttachments
                         ? [{ key: 'attachments', label: 'Adjuntos', description: 'Documentos soporte', icon: 'ri-attachment-2', count: this.attachments.documents.length }]
                         : []),
@@ -343,9 +395,7 @@
             },
             /** Línea bajo el nombre del encabezado: tipo y número de identificación. */
             headerSummary() {
-                const number = identificationWithDv(this.form.identificationNumber, this.showDvField ? this.form.dv : '');
-                if (!number) return '';
-                return [this.selectedIdentificationType?.description, number].filter(Boolean).join(' ');
+                return identificationWithDv(this.form.identificationNumber, this.showDvField ? this.form.dv : '');
             },
             /** Tipos marcados, para el encabezado. */
             /**
@@ -369,6 +419,14 @@
                 return this.isTabs && this.attachments !== null;
             },
             /** Formularios con catálogo de documentos que aplican al tercero según sus tipos. */
+            /** Solo lo que la app definió, para no pisar los valores por defecto. */
+            attachmentRules() {
+                return Object.fromEntries(Object.entries({
+                    accept: this.attachmentAccept,
+                    maxSizeMb: this.attachmentMaxSizeMb,
+                    hint: this.attachmentHint,
+                }).filter(([, value]) => value !== null));
+            },
             attachmentForms() {
                 return attachmentFormsFor(this.form.thirdPartyTypesId, this.thirdPartyTypes, this.thirdPartyForms);
             },
@@ -392,8 +450,8 @@
                 const advanced = 'Configuración Avanzada';
                 const readonlyMark = this.canEditAdvancedTaxProfile ? null : 'Lectura';
                 return [
-                    { key: 'billing', group: rut, label: 'Datos RUT', description: 'Persona, IVA y formulario', icon: 'ri-government-line', errors: errors.billing, pending: pending.billing },
-                    { key: 'responsibilities', group: rut, label: 'Responsabilidades', description: 'Códigos con vigencia', icon: 'ri-file-shield-2-line', errors: errors.responsibilities, pending: pending.responsibilities, count: (profile.responsibilities || []).length },
+                    { key: 'billing', group: rut, label: 'Datos RUT', description: 'Persona, IVA y formulario', icon: 'ri-government-line', required: this.requirements.legislationTypeId || this.requirements.vatResponsibility, errors: errors.billing, pending: pending.billing },
+                    { key: 'responsibilities', group: rut, label: 'Responsabilidades', description: 'Códigos con vigencia', icon: 'ri-file-shield-2-line', required: this.requirements.taxRegimeTypeId, errors: errors.responsibilities, pending: pending.responsibilities, count: (profile.responsibilities || []).length },
                     { key: 'activities', group: rut, label: 'Actividades', description: 'CIIU con fecha de inicio', icon: 'ri-briefcase-4-line', errors: errors.activities, pending: pending.activities, count: (profile.activities || []).length },
                     { key: 'advanced', group: advanced, label: 'Datos Avanzados', description: 'Declarante, residencia y condiciones', icon: 'ri-scales-3-line', errors: errors.advanced, pending: pending.advanced, warning: readonlyMark },
                     { key: 'ica', group: advanced, label: 'Perfiles Municipales', description: 'ICA por municipio', icon: 'ri-building-2-line', errors: errors.ica, pending: pending.ica, count: (profile.municipalProfiles || []).length },
@@ -432,12 +490,13 @@
                                 const keys = (section.fields ?? []).map((field) => `${form.code}.${field}`);
                                 return {
                                     ...section,
+                                    required: !!section.required || (section.fields ?? []).some((field) => !!this.requirements[field]),
                                     errors: keys.filter((key) => !!this.errors[key]).length,
                                     pending: keys.filter((key) => !this.errors[key] && !!this.pendingFields[key]).length,
                                 };
                             });
                         return {
-                            key: form.code, label: form.name, form, component: extension?.component ?? null, sections,
+                            key: form.code, label: form.name, icon: extension?.icon ?? 'ri-briefcase-4-line', form, component: extension?.component ?? null, sections,
                             errors: sumMarks(sections, 'errors'), pending: sumMarks(sections, 'pending'),
                         };
                     });
@@ -449,10 +508,10 @@
              */
             tabItems() {
                 const tabs = [
-                    { key: BASIC_TAB, label: 'Información Básica', sections: this.basicSections, errors: sumMarks(this.basicSections, 'errors'), pending: sumMarks(this.basicSections, 'pending') },
+                    { key: BASIC_TAB, label: 'Información Básica', icon: 'ri-file-user-line', sections: this.basicSections, errors: sumMarks(this.basicSections, 'errors'), pending: sumMarks(this.basicSections, 'pending') },
                 ];
                 if (this.hasTaxProfile) {
-                    tabs.push({ key: TAX_TAB, label: 'Perfil Tributario', sections: this.taxSections, errors: sumMarks(this.taxSections, 'errors'), pending: sumMarks(this.taxSections, 'pending') });
+                    tabs.push({ key: TAX_TAB, label: 'Perfil Tributario', icon: 'ri-government-line', sections: this.taxSections, errors: sumMarks(this.taxSections, 'errors'), pending: sumMarks(this.taxSections, 'pending') });
                 }
                 return [...tabs, ...this.extensionTabItems];
             },
@@ -464,6 +523,37 @@
                 const sections = this.activeTabItem.sections;
                 const chosen = sections.find((section) => section.key === this.activeSections[this.activeTabItem.key] && !section.disabled);
                 return (chosen ?? sections.find((section) => !section.disabled) ?? sections[0])?.key ?? null;
+            },
+            /** Sección abierta con sus marcas (título de la tarjeta y pie). */
+            activeSectionItem() {
+                return this.activeTabItem.sections.find((section) => section.key === this.activeSection) ?? null;
+            },
+            /** Todas las secciones habilitadas en orden, de todas las pestañas: el recorrido de Anterior / Siguiente. */
+            sectionRoute() {
+                return this.tabItems
+                    .filter((tab) => !tab.disabled)
+                    .flatMap((tab) => tab.sections.filter((section) => !section.disabled).map((section) => ({ tab: tab.key, section })));
+            },
+            routeIndex() {
+                return this.sectionRoute.findIndex((step) => step.tab === this.activeTabItem.key && step.section.key === this.activeSection);
+            },
+            previousStep() {
+                return this.routeIndex > 0 ? this.sectionRoute[this.routeIndex - 1] : null;
+            },
+            nextStep() {
+                return this.routeIndex >= 0 ? (this.sectionRoute[this.routeIndex + 1] ?? null) : null;
+            },
+            /** Pie de la sección abierta: con errores, con pendientes, completa u opcional. */
+            sectionStatus() {
+                const section = this.activeSectionItem;
+                const errors = Number(section?.errors) || 0;
+                const pending = Number(section?.pending) || 0;
+                const fields = (count) => (count === 1 ? '1 campo' : `${count} campos`);
+                if (errors) return { tone: 'danger', icon: 'ri-error-warning-line', text: `${fields(errors)} con error en esta sección` };
+                // Pendiente aún sin validar: aviso tranquilo, texto normal y la marca en ámbar.
+                if (pending) return { tone: 'pending', icon: 'ri-error-warning-line', text: `${pending === 1 ? 'Falta' : 'Faltan'} ${fields(pending)} obligatorio${pending === 1 ? '' : 's'} en esta sección` };
+                if (section?.required) return { tone: 'success', icon: 'ri-checkbox-circle-line', text: 'Sección completa' };
+                return { tone: 'muted', icon: 'ri-information-line', text: 'Sección opcional' };
             },
             /** Campos con error, para saber cuándo una validación agregó pendientes. */
             errorKeys() {
@@ -685,8 +775,26 @@
             if (this.form.regionId) {
                 this.filterCities(this.form.regionId);
             }
+            if (this.isTabs) {
+                window.addEventListener('resize', this.measureViewportHeight);
+                this.$nextTick(this.measureViewportHeight);
+            }
+        },
+        beforeUnmount() {
+            window.removeEventListener('resize', this.measureViewportHeight);
         },
         methods: {
+            /**
+             * Alto que cabe en la pantalla sin desplazarse: desde donde empieza el
+             * formulario en la página (bajo el título de la página) hasta abajo, menos
+             * un margen. Lo usan la columna del perfil y la tarjeta de la sección.
+             */
+            measureViewportHeight() {
+                if (!this.$el?.getBoundingClientRect) return;
+                const top = this.$el.getBoundingClientRect().top + window.scrollY;
+                const height = Math.round(Math.max(352, window.innerHeight - top - 24));
+                if (height !== this.viewportHeight) this.viewportHeight = height;
+            },
             /**
              * Pestañas de formulario que abren unos tipos: Perfil Tributario y las de
              * extensión, en el orden de las pestañas. Mismo criterio que `tabItems`.
@@ -789,8 +897,24 @@
                 });
                 if (changed) this.$emit('update:attachments', { ...this.attachments, documents });
             },
-            selectSection(key) {
-                this.activeSections = { ...this.activeSections, [this.activeTab]: key };
+            /** Abre una sección desde el menú o desde Anterior / Siguiente. */
+            openSection(tabKey, sectionKey) {
+                this.activeTab = tabKey;
+                this.activeSections = { ...this.activeSections, [tabKey]: sectionKey };
+            },
+            goToStep(step) {
+                if (!step) return;
+                this.openSection(step.tab, step.section.key);
+                // Si el comienzo de la tarjeta quedó arriba, fuera de la vista, se vuelve a él.
+                this.$nextTick(() => {
+                    const card = this.$refs.sectionCard;
+                    // La barra superior del tema queda fija encima del contenido.
+                    const topbar = document.getElementById('page-topbar')?.offsetHeight ?? 0;
+                    const offset = card ? card.getBoundingClientRect().top - topbar - 24 : 0;
+                    if (offset >= 0) return;
+                    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                    window.scrollBy({ top: offset, behavior: still ? 'auto' : 'smooth' });
+                });
             },
             /** Revisa los documentos por subir; si falta algo, abre Adjuntos y devuelve el mensaje. */
             attachmentsIssue() {
@@ -907,36 +1031,83 @@
 </script>
 
 <template>
-    <div :inert="formLocked ? true : undefined" :class="{ 'third-party-form--locked': formLocked, 'third-party-form--sheet': isSheet, card: isTabs }">
-        <!-- Encabezado: foto, nombre, identificación, tipos y firma; se ve en todas las pestañas -->
-        <ThirdPartyFormHeader
-            v-if="isTabs"
-            :attachments="attachments"
-            :name="headerName"
-            :initials="headerInitials"
-            :summary="headerSummary"
-            :types="selectedTypeNames"
-            :disabled="fieldsLocked"
-            :protect-saved="isLocked('attachments')"
-            @update:attachments="$emit('update:attachments', $event)"
-        >
-            <template v-if="showTypesPicker" #types>
-                <div data-form-error-anchor="thirdPartyTypesId">
-                    <ThirdPartyTypesPicker
-                        :types="assignableTypes"
-                        :selected-ids="selectedTypeIds"
-                        :tabs-of="typeTabs"
-                        :locked-ids="protectedTypeIds"
-                        :disabled="formLocked"
-                        :invalid="!!errors.thirdPartyTypesId"
-                        @toggle="toggleType"
-                    />
+    <div
+        :inert="formLocked ? true : undefined"
+        :class="{ 'third-party-form--locked': formLocked, 'third-party-form--sheet': isSheet, 'row g-3 align-items-start mb-3': isTabs }"
+        :style="isTabs && viewportHeight ? { '--third-party-form-height': `${viewportHeight}px` } : null"
+    >
+        <!-- Columna lateral: perfil (foto, nombre, identificación, tipos), menú de secciones y firma -->
+        <div v-if="isTabs" class="col-12 col-lg-auto third-party-form__side">
+            <div class="card mb-0 third-party-form__aside">
+                <ThirdPartyFormHeader
+                    :attachments="attachments"
+                    :name="headerName"
+                    :empty-name="newRecordLabel"
+                    :initials="headerInitials"
+                    :summary="headerSummary"
+                    :status="showStatus ? !!form.status : null"
+                    :status-disabled="isControlDisabled(false, 'status')"
+                    @update:status="form.status = $event"
+                    :types="selectedTypeNames"
+                    :disabled="fieldsLocked"
+                    :protect-saved="isLocked('attachments')"
+                    @update:attachments="$emit('update:attachments', $event)"
+                >
+                    <template v-if="showTypesPicker" #types>
+                        <!-- Todo el ancho del perfil: el selector mide ahí cuántas etiquetas caben -->
+                        <div class="w-100" style="min-width: 0" data-form-error-anchor="thirdPartyTypesId">
+                            <ThirdPartyTypesPicker
+                                :types="assignableTypes"
+                                :selected-ids="selectedTypeIds"
+                                :tabs-of="typeTabs"
+                                :locked-ids="protectedTypeIds"
+                                :disabled="formLocked"
+                                :invalid="!!errors.thirdPartyTypesId"
+                                @toggle="toggleType"
+                            />
+                        </div>
+                    </template>
+                    <FormNav :groups="tabItems" :active-group="activeTabItem.key" :active-section="activeSection" @select="openSection" />
+                </ThirdPartyFormHeader>
+            </div>
+        </div>
+        <div :class="{ 'col-12 col-lg third-party-form__content': isTabs }">
+        <div ref="sectionCard" :class="{ 'card mb-0 third-party-form__main': isTabs }">
+        <!-- Título de la sección abierta -->
+        <div v-if="isTabs && activeSectionItem" class="card-header d-flex flex-wrap align-items-center gap-3 third-party-form__head">
+            <div class="flex-grow-1">
+                <h5 class="card-title mb-1">{{ activeSectionItem.label }}</h5>
+                <p v-if="activeSectionItem.description" class="text-muted mb-0">{{ activeSectionItem.description }}</p>
+            </div>
+            <!-- Avance: porcentaje de obligatorios llenos en todo el formulario. Ocupa el
+                 lugar del botón de guardar hasta completarse (el slot recibe `complete`). -->
+            <Transition name="third-party-form-fade">
+            <div v-if="completion && !isComplete" class="third-party-form__completion flex-shrink-0" :title="completion.title" role="progressbar" :aria-valuenow="completion.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="completion.title">
+                <div class="d-flex align-items-baseline justify-content-between gap-2">
+                    <span class="third-party-form__completion-label">Completado</span>
+                    <span class="third-party-form__completion-value" :class="{ 'is-done': completion.percent === 100 }">{{ completion.percent }}%</span>
                 </div>
-            </template>
-        </ThirdPartyFormHeader>
-        <!-- Tercero que ya existe: el número digitado es de otro tercero, o se cargó uno -->
-        <div v-if="showMatchNotice || showExistingNotice" :class="isTabs ? 'px-3 pb-3' : 'mb-3'">
-            <div v-if="showMatchNotice" class="alert alert-light d-flex flex-wrap align-items-center gap-2 py-2 px-3 mb-0" role="status">
+                <div class="progress third-party-form__completion-bar">
+                    <div class="progress-bar" :class="completion.percent === 100 ? 'bg-success' : 'bg-primary'" :style="{ width: `${completion.percent}%` }"></div>
+                </div>
+            </div>
+            </Transition>
+            <!-- Botones de la página (Cancelar, Guardar): arriba y siempre a la vista -->
+            <div v-if="$slots.actions" class="d-flex flex-wrap gap-2 flex-shrink-0">
+                <slot name="actions" :complete="isComplete" :completion="completion" />
+            </div>
+        </div>
+        <!--
+            Tercero que ya existe: el número digitado es de otro tercero, o se cargó uno.
+            En `tabs`, a todo el ancho bajo el título, como un segundo encabezado.
+        -->
+        <template v-if="showMatchNotice || showExistingNotice">
+            <div
+                v-if="showMatchNotice"
+                class="alert alert-light d-flex flex-wrap align-items-center gap-2 py-2 mb-0"
+                :class="isTabs ? 'third-party-form__band' : 'px-3 mb-3'"
+                role="status"
+            >
                 <i class="ri-information-line fs-16 text-muted flex-shrink-0"></i>
                 <span class="flex-grow-1">
                     <span class="text-muted fw-medium">Tercero existente. Es </span><span class="fw-bold text-primary">{{ matchedName }}</span><span v-if="matchedThirdParty.inModule" class="text-muted fw-medium">. {{ suggestionInModuleLabel }}.</span>
@@ -944,40 +1115,37 @@
                 <button
                     v-if="!matchedThirdParty.inModule"
                     type="button"
-                    class="btn btn-sm btn-primary flex-shrink-0"
+                    class="btn btn-link p-0 fw-medium text-decoration-none flex-shrink-0"
                     :disabled="formLocked"
                     @click="$emit('select-existing', matchedThirdParty)"
                 >
-                    <i class="ri-links-line align-bottom me-1"></i>Usar Tercero
+                    Usar este tercero<i class="ri-arrow-right-line align-bottom ms-1"></i>
                 </button>
             </div>
-            <div v-else class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2 px-3 mb-0" role="status">
+            <div
+                v-else
+                class="alert alert-success d-flex flex-wrap align-items-center gap-2 py-2 mb-0"
+                :class="isTabs ? 'third-party-form__band' : 'px-3 mb-3'"
+                role="status"
+            >
                 <i class="ri-checkbox-circle-line fs-16 text-success flex-shrink-0"></i>
                 <span class="flex-grow-1 text-body">
                     <span class="fw-semibold text-success">Tercero existente en DOMA.</span>
                     {{ existingNoticeMessage }}
                 </span>
-                <button v-if="canUnlockFields && hasLockedGroups && !fieldsUnlocked" type="button" class="btn btn-sm btn-primary flex-shrink-0" :disabled="formLocked" @click="fieldsUnlocked = true">
-                    <i class="ri-pencil-line align-bottom me-1"></i>Editar
-                </button>
-                <button v-if="selectedThirdParty" type="button" class="btn btn-sm btn-light flex-shrink-0" :disabled="formLocked" @click="$emit('clear-existing')">
-                    <i class="ri-close-line align-bottom me-1"></i>Quitar
-                </button>
+                <!-- Acciones como texto, igual que «Usar este tercero» -->
+                <span class="d-flex align-items-center gap-3 flex-shrink-0">
+                    <button v-if="canUnlockFields && hasLockedGroups && !fieldsUnlocked" type="button" class="btn btn-link p-0 fw-medium text-decoration-none" :disabled="formLocked" @click="fieldsUnlocked = true">
+                        <i class="ri-pencil-line align-bottom me-1"></i>Editar datos
+                    </button>
+                    <button v-if="selectedThirdParty" type="button" class="btn btn-link p-0 fw-medium text-decoration-none text-muted" :disabled="formLocked" @click="$emit('clear-existing')">
+                        <i class="ri-close-line align-bottom me-1"></i>Quitar
+                    </button>
+                </span>
             </div>
-        </div>
-        <div v-if="isTabs" class="card-header border-top">
-            <TabNav v-model="activeTab" :tabs="tabItems" />
-        </div>
-        <div :class="{ 'card-body p-0': isTabs }">
-        <div :class="{ 'row g-0': isTabs }">
-        <!-- Submenú de secciones de la pestaña abierta -->
-        <div v-if="isTabs" class="col-12 col-lg-auto third-party-form__side">
-            <div class="p-3">
-                <SectionNav :model-value="activeSection" :sections="activeTabItem.sections" @update:model-value="selectSection" />
-            </div>
-        </div>
-        <div :class="{ 'col-12 col-lg': isTabs }">
-        <div :class="{ 'p-4': isTabs }">
+        </template>
+        <!-- --third-party-pane-padding: lo usan los bloques que llegan al borde de la tarjeta (p. ej. correos con `flush`). -->
+        <div :class="{ 'card-body p-4 third-party-form__pane': isTabs }">
         <!-- Identificación -->
         <div v-show="isPaneVisible('identification')" :class="{ 'third-party-form__section': isSheet }" :role="isTabs ? 'tabpanel' : undefined">
             <div v-if="isSheet" class="third-party-form__section-head">
@@ -1003,7 +1171,7 @@
                     </div>
                     <!-- Tipo Identificación -->
                     <div class="col-3" data-form-error-anchor="identificationTypeId">
-                        <label for="sel_tipo_identificacion">Tipo Identificación<span v-if="requirements.identificationTypeId" class="text-danger ms-1">*</span></label>
+                        <label for="sel_tipo_identificacion" class="form-label">Tipo de identificación<span v-if="requirements.identificationTypeId" class="text-danger ms-1">*</span></label>
                         <Select2
                             v-model="form.identificationTypeId"
                             :options="identificationTypes"
@@ -1017,7 +1185,7 @@
                     </div>
                     <!-- Número Identificación -->
                     <div class="col" data-form-error-anchor="identificationNumber">
-                        <label for="identificationNumber" class="form-label">Número Identificación<span v-if="hasIdentificationTypeSelected" class="text-danger ms-1">*</span></label>
+                        <label for="identificationNumber" class="form-label">Número de identificación<span v-if="hasIdentificationTypeSelected" class="text-danger ms-1">*</span></label>
                         <IdentificationNumberInput
                             v-model="form.identificationNumber"
                             id="identificationNumber"
@@ -1025,7 +1193,7 @@
                             :in-module-label="suggestionInModuleLabel"
                             :class="{ 'form-control--validation-error': (identificationNumberExists && !matchedThirdParty) || errors.identificationNumber }"
                             :maxlength="identificationNumberMaxLength"
-                            placeholder="Ingrese Número Identificación"
+                            placeholder="Ej. 1023456789"
                             :disabled="isControlDisabled(!canEditIdentificationData, 'identificationNumber')"
                             @input="onIdentificationNumberInput"
                             @select="$emit('select-existing', $event)"
@@ -1035,13 +1203,13 @@
                     </div>
                     <!-- Dígito Verificación -->
                     <div v-show="showDvField" class="col" data-form-error-anchor="dv">
-                        <label for="dv" class="form-label">Digito Verificación<span v-if="isNit" class="text-danger ms-1">*</span></label>
+                        <label for="dv" class="form-label">Dígito de verificación<span v-if="isNit" class="text-danger ms-1">*</span></label>
                         <input
                             v-model="form.dv"
                             type="text" class="form-control"
                             id="dv"
                             maxlength="1"
-                            placeholder="Ingrese Digito Verificación"
+                            placeholder="0 a 9"
                             :disabled="isControlDisabled(!canEditIdentificationData, 'identificationNumber')"
                             :class="{ 'form-control--validation-error': errors.dv }"
                             @input="form.dv = (form.dv || '').replace(/[^0-9]/g, ''); clearError('dv')"
@@ -1049,7 +1217,7 @@
                     </div>
                     <!-- Lugar de expedición -->
                     <div class="col-3" v-if="showCities" data-form-error-anchor="issuanceCityId">
-                        <label for="issuanceCityId">Lugar Expedición<span v-if="shouldRequireIssuanceCity" class="text-danger ms-1">*</span></label>
+                        <label for="issuanceCityId" class="form-label">Lugar de expedición<span v-if="shouldRequireIssuanceCity" class="text-danger ms-1">*</span></label>
                         <Select2
                             v-model="form.issuanceCityId"
                             :options="cities"
@@ -1066,22 +1234,23 @@
                     <!-- Persona natural -->
                     <template v-if="showNaturalPersonNameFields">
                         <div class="col-3" data-form-error-anchor="firstName">
-                            <label for="firstName" class="form-label">Primer Nombre<span class="text-danger ms-1">*</span></label>
-                            <input v-model="form.firstName" type="text" class="form-control" id="firstName" maxlength="150" placeholder="Ingrese Primer Nombre" :disabled="isControlDisabled(false, 'firstName')" :class="{ 'form-control--validation-error': errors.firstName }" @input="clearError('firstName')">
+                            <label for="firstName" class="form-label">Primer nombre<span class="text-danger ms-1">*</span></label>
+                            <input v-model="form.firstName" type="text" class="form-control" id="firstName" maxlength="150" placeholder="Ej. Juan" :disabled="isControlDisabled(false, 'firstName')" :class="{ 'form-control--validation-error': errors.firstName }" @input="clearError('firstName')">
                         </div>
                         <div class="col-3">
-                            <label for="otherName" class="form-label">Otros Nombres</label>
-                            <input v-model="form.otherName" type="text" class="form-control" id="otherName" maxlength="150" placeholder="Ingrese Otros Nombres" :disabled="isControlDisabled(false, 'otherName')">
+                            <label for="otherName" class="form-label">Otros nombres</label>
+                            <input v-model="form.otherName" type="text" class="form-control" id="otherName" maxlength="150" placeholder="Ej. Carlos" :disabled="isControlDisabled(false, 'otherName')">
                         </div>
                         <div class="col-3" data-form-error-anchor="firstLastName">
-                            <label for="firstLastName" class="form-label">Primer Apellido<span class="text-danger ms-1">*</span></label>
-                            <input v-model="form.firstLastName" type="text" class="form-control" id="firstLastName" maxlength="150" placeholder="Ingrese Primer Apellido" :disabled="isControlDisabled(false, 'firstLastName')" :class="{ 'form-control--validation-error': errors.firstLastName }" @input="clearError('firstLastName')">
+                            <label for="firstLastName" class="form-label">Primer apellido<span class="text-danger ms-1">*</span></label>
+                            <input v-model="form.firstLastName" type="text" class="form-control" id="firstLastName" maxlength="150" placeholder="Ej. Pérez" :disabled="isControlDisabled(false, 'firstLastName')" :class="{ 'form-control--validation-error': errors.firstLastName }" @input="clearError('firstLastName')">
                         </div>
                         <div class="col-3">
-                            <label for="secondLastName" class="form-label">Segundo Apellido</label>
-                            <input v-model="form.secondLastName" type="text" class="form-control" id="secondLastName" maxlength="150" placeholder="Ingrese Segundo Apellido" :disabled="isControlDisabled(false, 'secondLastName')">
+                            <label for="secondLastName" class="form-label">Segundo apellido</label>
+                            <input v-model="form.secondLastName" type="text" class="form-control" id="secondLastName" maxlength="150" placeholder="Ej. Gómez" :disabled="isControlDisabled(false, 'secondLastName')">
                         </div>
-                        <div class="col-12 mt-2">
+                        <!-- En pestañas el nombre ya se ve en el perfil lateral. -->
+                        <div v-if="!isTabs" class="col-12 mt-2">
                             <label class="form-label text-muted">
                                 Nombre ingresado:
                                 <span v-if="form.firstName || form.otherName || form.firstLastName || form.secondLastName" class="fw-bold border-bottom">
@@ -1094,8 +1263,8 @@
                     <!-- Persona con NIT -->
                     <template v-else-if="showLegalPersonCompanyField">
                         <div class="col-12 mb-2" data-form-error-anchor="companyName">
-                            <label for="companyName" class="form-label">Razón Social<span class="text-danger ms-1">*</span></label>
-                            <input v-model="form.companyName" type="text" class="form-control" id="companyName" maxlength="150" placeholder="Ingrese Razón Social" :disabled="isControlDisabled(false, 'companyName')" :class="{ 'form-control--validation-error': errors.companyName }" @input="clearError('companyName')">
+                            <label for="companyName" class="form-label">Razón social<span class="text-danger ms-1">*</span></label>
+                            <input v-model="form.companyName" type="text" class="form-control" id="companyName" maxlength="150" placeholder="Nombre de la empresa" :disabled="isControlDisabled(false, 'companyName')" :class="{ 'form-control--validation-error': errors.companyName }" @input="clearError('companyName')">
                         </div>
                     </template>
                     <!--
@@ -1110,7 +1279,7 @@
                                 type="text" class="form-control"
                                 id="fullName"
                                 maxlength="255"
-                                placeholder="Ingrese Nombre"
+                                placeholder="Nombre o razón social"
                                 :disabled="isControlDisabled(false, 'fullName')"
                                 :class="{ 'form-control--validation-error': errors.fullName }"
                                 @input="clearError('fullName')"
@@ -1120,13 +1289,6 @@
                             </span>
                         </div>
                     </template>
-                </div>
-                <!-- Estado: en `tabs` cierra Identificación -->
-                <div v-if="showStatus && isTabs" class="d-flex align-items-center mt-3 pt-3 border-top border-top-dashed">
-                    <label class="form-check-label me-3" for="thirdPartyStatus">Estado</label>
-                    <div class="form-check form-switch form-switch-md" dir="ltr">
-                        <input v-model="form.status" type="checkbox" class="form-check-input" id="thirdPartyStatus" :disabled="isControlDisabled(false, 'status')">
-                    </div>
                 </div>
             </div>
         </div>
@@ -1181,6 +1343,10 @@
                         />
                     </div>
                 </div>
+                <!-- Por qué Departamento y Ciudad están deshabilitados -->
+                <span v-if="!locationLockedByAddress && selectDisabled" class="text-muted d-block mt-1 fs-12">
+                    <i class="ri-information-line align-bottom me-1"></i>{{ form.countryId ? 'Departamento y ciudad solo aplican para Colombia.' : 'Elija primero el país para elegir departamento y ciudad.' }}
+                </span>
                 <span v-if="locationLockedByAddress" class="text-info d-block mt-1" style="font-size: .875em;">
                     <i class="ri-information-line align-bottom me-1"></i>
                     La ubicación sale de la dirección estructurada. Para cambiarla, edite la dirección.
@@ -1301,12 +1467,14 @@
         </div>
         <template v-if="isTabs">
             <!-- Adjuntos del tercero -->
-            <div v-if="hasAttachments" v-show="isPaneVisible('attachments')" role="tabpanel">
+            <div v-if="hasAttachments" v-show="isPaneVisible('attachments')" class="third-party-form__fill" role="tabpanel">
                 <AttachmentsSection
                     :model-value="attachments"
                     :forms="attachmentForms"
                     :disabled="fieldsLocked"
                     :protect-saved="isLocked('attachments')"
+                    v-bind="attachmentRules"
+                    flush
                     @update:model-value="$emit('update:attachments', $event)"
                 />
             </div>
@@ -1316,7 +1484,7 @@
             </div>
             <!-- Formularios de extensión: una pestaña por formulario que piden los tipos -->
             <template v-for="tab in extensionTabItems" :key="tab.key">
-                <div v-for="section in tab.sections" v-show="isPaneVisible(section.key, tab.key)" :key="`${tab.key}-${section.key}`" role="tabpanel">
+                <div v-for="section in tab.sections" v-show="isPaneVisible(section.key, tab.key)" :key="`${tab.key}-${section.key}`" class="third-party-form__fill" role="tabpanel">
                     <component
                         :is="tab.component"
                         v-if="tab.component"
@@ -1340,6 +1508,17 @@
             </template>
         </template>
         </div>
+        <!-- Pie: lo que falta en la sección y el paso a la anterior o la siguiente -->
+        <div v-if="isTabs" class="card-footer d-flex flex-wrap align-items-center gap-2 py-2 px-4">
+            <span class="flex-grow-1 d-flex align-items-center gap-2 fs-13 third-party-form__status" :class="`third-party-form__status--${sectionStatus.tone}`" role="status">
+                <i :class="sectionStatus.icon" class="fs-15" aria-hidden="true"></i>{{ sectionStatus.text }}
+            </span>
+            <button v-if="previousStep" type="button" class="btn btn-link btn-sm text-muted text-decoration-none px-2" @click="goToStep(previousStep)">
+                <i class="ri-arrow-left-line align-bottom me-1"></i>Anterior
+            </button>
+            <button v-if="nextStep" type="button" class="btn btn-link btn-sm text-decoration-none fw-medium px-2" @click="goToStep(nextStep)">
+                Siguiente: {{ nextStep.section.label }}<i class="ri-arrow-right-line align-bottom ms-1"></i>
+            </button>
         </div>
         </div>
         </div>
@@ -1348,19 +1527,140 @@
 
 <style scoped>
 /*
- * Submenú: ancho fijo en escritorio, con línea a la derecha; los campos usan el
- * resto. Cuando se apila, va a todo el ancho con línea debajo.
+ * Columna lateral: ancho fijo en escritorio y fija al desplazarse; el menú se
+ * desplaza dentro si no cabe a lo alto. Cuando se apila, va a todo el ancho.
  */
-.third-party-form__side {
-    border-bottom: 1px solid var(--vz-border-color);
-}
-
 @media (min-width: 992px) {
     .third-party-form__side {
-        width: 15.5rem;
-        border-bottom: 0;
-        border-right: 1px solid var(--vz-border-color);
+        width: 18rem;
+        position: sticky;
+        top: calc(var(--vz-header-height, 70px) + 1.5rem);
+        /* Sticky crea su propio apilamiento: sin esto, la columna de la sección (que
+           va después) tapa lo que la lateral abre hacia ella (el selector de tipos).
+           Por encima de la cabecera fija de la sección (z-index 3). */
+        z-index: 4;
     }
+
+    /* Alto fijo, el que queda de pantalla desde donde empieza el formulario
+       (`--third-party-form-height`, medido al montar y al cambiar la ventana): la
+       columna no se desplaza, su menú sí. */
+    .third-party-form__aside {
+        height: var(--third-party-form-height, calc(100vh - var(--vz-header-height, 70px) - 3rem));
+        min-height: 22rem;
+    }
+
+    /* La sección mide al menos lo mismo que la columna lateral: el pie (Anterior /
+       Siguiente) queda siempre abajo y no salta al cambiar de sección. */
+    .third-party-form__main {
+        min-height: max(22rem, var(--third-party-form-height, calc(100vh - var(--vz-header-height, 70px) - 3rem)));
+    }
+}
+
+/* La sección puede encogerse por debajo del ancho de su contenido (filtros en una
+   fila, tablas): sin esto, un contenido ancho la manda bajo la columna lateral. */
+.third-party-form__content {
+    min-width: 0;
+}
+
+.third-party-form__main {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Aviso de tercero existente en `tabs`: franja de borde a borde bajo el título, sin esquinas. */
+.third-party-form__pane {
+    --third-party-pane-padding: 1.5rem;
+    /* Columna: un panel puede ocupar todo el alto de la tarjeta (Adjuntos). */
+    display: flex;
+    flex-direction: column;
+}
+
+.third-party-form__fill {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.third-party-form__band {
+    border-width: 0 0 1px;
+    border-radius: 0;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+}
+
+/* Pie de la sección: solo el error va en rojo; el pendiente, en gris con el ícono ámbar. */
+.third-party-form__status--danger {
+    color: var(--vz-danger-text-emphasis);
+}
+
+.third-party-form__status--pending {
+    color: var(--vz-secondary-color);
+}
+
+.third-party-form__status--pending i {
+    color: var(--vz-warning);
+}
+
+.third-party-form__status--success {
+    color: var(--vz-success-text-emphasis);
+}
+
+.third-party-form__status--muted {
+    color: var(--vz-secondary-color);
+}
+
+/* El título de la sección y los botones quedan fijos bajo la barra superior del tema. */
+.third-party-form__head {
+    position: sticky;
+    top: var(--vz-header-height, 70px);
+    z-index: 3;
+    background-color: var(--vz-card-bg, var(--vz-secondary-bg));
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+}
+
+.third-party-form__completion {
+    width: 9rem;
+}
+
+.third-party-form-fade-enter-active,
+.third-party-form-fade-leave-active {
+    transition: opacity 0.2s ease;
+}
+
+.third-party-form-fade-enter-from,
+.third-party-form-fade-leave-to {
+    opacity: 0;
+}
+
+.third-party-form__completion-label {
+    font-size: 0.75rem;
+    color: var(--vz-secondary-color);
+}
+
+.third-party-form__completion-value {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--vz-body-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.third-party-form__completion-value.is-done {
+    color: var(--vz-success-text-emphasis);
+}
+
+.third-party-form__completion-bar {
+    height: 0.25rem;
+    margin-top: 0.3rem;
+    background-color: var(--vz-border-color);
+}
+
+.third-party-form__completion-bar .progress-bar {
+    transition: width 0.3s ease;
+}
+
+.third-party-form__main > .card-body {
+    flex: 1 1 auto;
 }
 
 .third-party-form--locked {
