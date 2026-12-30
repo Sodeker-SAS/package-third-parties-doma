@@ -78,3 +78,12 @@ export function thirdPartyTypeList(value) {
 export function phoneWithCode(code, number) {
     return isBlank(number) ? '' : [code, number].filter((value) => !isBlank(value)).join(' ');
 }
+
+/** Fecha `AAAA-MM-DD` como «05 mar 2026»; vacío si no hay. */
+export function formatDisplayDate(value) {
+    if (isBlank(value)) return '';
+    const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+    return Number.isNaN(date.getTime())
+        ? String(value)
+        : date.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+}

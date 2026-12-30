@@ -126,35 +126,84 @@
             @keydown="onKeydown"
             @blur="close"
         >
-        <div v-if="open && !disabled" class="dropdown-menu show w-100 p-0 shadow identification-number-input__menu" role="listbox">
-            <p class="text-muted fs-12 px-3 pt-2 pb-1 mb-0">Terceros registrados</p>
-            <button
-                v-for="(item, index) in results"
-                :key="item.uuid"
-                type="button"
-                class="dropdown-item d-flex align-items-start justify-content-between gap-2 py-2"
-                :class="{ active: index === highlighted }"
-                :disabled="item.inModule"
-                role="option"
-                :aria-selected="index === highlighted ? 'true' : 'false'"
-                @mousedown.prevent="choose(item)"
-                @mouseenter="!item.inModule && (highlighted = index)"
-            >
-                <span class="text-truncate">
-                    <span class="d-block fw-medium text-truncate">{{ item.fullName || item.searchName || 'Sin nombre' }}</span>
-                    <span class="d-block fs-12 text-truncate" :class="index === highlighted ? 'opacity-75' : 'text-muted'">
-                        {{ item.identificationNumber }} · {{ typesLabel(item) }}
-                    </span>
-                </span>
-                <span v-if="item.inModule" class="badge bg-light text-muted flex-shrink-0">{{ inModuleLabel }}</span>
-            </button>
+        <div v-if="open && !disabled" class="identification-number-input__menu" role="listbox" aria-label="Terceros registrados">
+            <div class="identification-number-input__header">Terceros registrados</div>
+            <ul>
+                <li
+                    v-for="(item, index) in results"
+                    :key="item.uuid"
+                    class="identification-number-input__option"
+                    :class="{ 'identification-number-input__option--focused': index === highlighted, 'identification-number-input__option--disabled': item.inModule }"
+                    role="option"
+                    :aria-selected="index === highlighted ? 'true' : 'false'"
+                    :aria-disabled="item.inModule ? 'true' : undefined"
+                    @mousedown.prevent="choose(item)"
+                    @mouseenter="!item.inModule && (highlighted = index)"
+                >
+                    <div class="flex-grow-1 identification-number-input__text">
+                        <div class="lh-sm text-truncate fs-12 identification-number-input__name">{{ item.fullName || item.searchName || 'Sin nombre' }}</div>
+                        <div class="lh-sm text-truncate fs-12 text-muted">{{ item.identificationNumber }} · {{ typesLabel(item) }}</div>
+                    </div>
+                    <span v-if="item.inModule" class="badge bg-light text-muted flex-shrink-0">{{ inModuleLabel }}</span>
+                </li>
+            </ul>
         </div>
     </div>
 </template>
 
 <style scoped>
+/* Lista compacta, como los desplegables de selección de Iris (p. ej. las celdas de comisiones). */
 .identification-number-input__menu {
-    max-height: 18rem;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    margin-top: 2px;
+    background-color: var(--vz-dropdown-bg, var(--vz-card-bg));
+    border: 1px solid var(--vz-border-color);
+    border-radius: 2px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.identification-number-input__header {
+    padding: 6px 8px;
+    font-size: 12px;
+    color: var(--vz-secondary-color);
+    border-bottom: 1px solid var(--vz-border-color);
+}
+
+.identification-number-input__menu ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 180px;
     overflow-y: auto;
+}
+
+.identification-number-input__option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 6px 8px;
+    cursor: pointer;
+}
+
+.identification-number-input__option--focused {
+    background-color: var(--vz-tertiary-bg, var(--vz-light));
+}
+
+.identification-number-input__option--disabled {
+    cursor: default;
+    opacity: 0.65;
+}
+
+.identification-number-input__text {
+    min-width: 0;
+}
+
+.identification-number-input__name {
+    font-weight: 410;
+    color: var(--vz-body-color);
 }
 </style>

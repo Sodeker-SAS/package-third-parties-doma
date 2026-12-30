@@ -1,6 +1,16 @@
 <script>
 import AutocompleteCreatableInput from './AutocompleteCreatableInput.vue';
 import Select2 from './Select2.vue';
+import '../grid.css';
+import { emailAvatarInitial, emailAvatarStyle, suggestEmail } from '../../utils/thirdPartyEmails.js';
+
+/**
+ * Filas visibles antes de desplazarse, solo cuando la tarjeta que la contiene no
+ * tiene alto fijo (p. ej. Empresa). Con alto fijo, la tabla llega hasta su borde.
+ */
+const MAX_VISIBLE_ROWS = 8;
+/** Alto mínimo de la zona con scroll (px), para que nunca quede aplastada. */
+const MIN_SCROLL_HEIGHT = 150;
 
 /**
  * Card de creación/asignación de correos de un tercero (compartida entre los
@@ -31,6 +41,21 @@ export default {
         // { thirdPartyEmailsLinks: [], emails: [], emailTypes: [] }
         preload: { type: Object, default: null },
         disabled: { type: Boolean, default: false },
+        /** Título de la grilla. */
+        title: { type: String, default: 'Correos' },
+        /** Marca el título como obligatorio (la regla la decide el padre en `validate`). */
+        required: { type: Boolean, default: false },
+        /**
+         * Llega a los bordes de la tarjeta que lo contiene: sin bordes laterales ni
+         * radio y con margen negativo igual a `--third-party-pane-padding` (lo define
+         * el cuerpo de la sección en `ThirdPartyForm`).
+         */
+        flush: { type: Boolean, default: false },
+        /**
+         * El padre marcó los correos con error (p. ej. obligatorio sin diligenciar,
+         * antes de llegar a `validate`): la grilla se valida para resaltar las celdas.
+         */
+        invalid: { type: Boolean, default: false },
     },
 
     emits: ['update:modelValue'],
@@ -38,10 +63,17 @@ export default {
     data() {
         return {
             rowErrors: {}, // key => { email: bool, types: bool, duplicate: bool }
+            /** Alto máximo de la tabla (px) cuando no cabe; null sin límite. */
+            scrollHeight: null,
         };
     },
 
     computed: {
+        countLabel() {
+            const count = this.rows.filter((row) => row.email).length;
+            if (count === 0) return 'Sin correos registrados';
+            return count === 1 ? '1 correo' : `${count} correos`;
+        },
         rows: {
             get() {
                 return this.modelValue;
@@ -52,11 +84,41 @@ export default {
         },
     },
 
+    watch: {
+        invalid(value) {
+            if (value) this.validate({ required: this.required });
+        },
+    },
+
     mounted() {
         if (this.rows.length === 0) {
             const preloaded = this.buildRowsFromPreload();
             this.rows = preloaded.length > 0 ? preloaded : [this.emptyRow()];
         }
+        this.$nextTick(this.measureScroll);
+        window.addEventListener('resize', this.measureScroll);
+        // Al mostrarse la sección (v-show) o cambiar el contenido, la tabla cambia de
+        // tamaño; al cambiar el alto de la pantalla, la tarjeta. Las dos se observan.
+        if (typeof ResizeObserver !== 'undefined') {
+            this.scrollObserver = new ResizeObserver(() => this.measureScroll());
+            this.$nextTick(() => {
+                const table = this.$refs.scroller?.querySelector('table');
+                if (table) this.scrollObserver.observe(table);
+                const card = this.$el?.closest?.('.card');
+                if (card) this.scrollObserver.observe(card);
+            });
+        }
+    },
+
+    beforeUnmount() {
+        window.removeEventListener('resize', this.measureScroll);
+        this.scrollObserver?.disconnect();
+    },
+
+    // Las filas cambian de alto (categorías que bajan de línea, avisos): se mide
+    // de nuevo tras cada render; measureScroll solo escribe si el valor cambió.
+    updated() {
+        this.measureScroll();
     },
 
     methods: {
@@ -71,6 +133,49 @@ export default {
         addRow() {
             if (this.disabled) return;
             this.rows = [...this.rows, this.emptyRow()];
+            // Con scroll, la fila nueva queda al fondo: se lleva a la vista.
+            this.$nextTick(() => {
+                const scroller = this.$refs.scroller;
+                if (scroller && this.scrollHeight !== null) scroller.scrollTop = scroller.scrollHeight;
+            });
+        },
+
+        /**
+         * Hasta MAX_VISIBLE_ROWS filas la tabla crece con su contenido; desde ahí
+         * se limita al alto real de las primeras (cabecera incluida) y se desplaza.
+         */
+        measureScroll() {
+            const scroller = this.$refs.scroller;
+            // Oculta (otra sección abierta): se mide al mostrarse.
+            if (!scroller || !scroller.offsetParent) return;
+            const table = scroller.querySelector('table');
+            const available = this.availableHeight(scroller);
+            let height = null;
+            if (available !== null) {
+                // Tarjeta de alto fijo: se desplaza solo si la tabla pasa de su borde.
+                if (table && table.offsetHeight > available) height = available;
+            } else if (this.rows.length > MAX_VISIBLE_ROWS) {
+                const last = scroller.querySelectorAll('tbody > tr')[MAX_VISIBLE_ROWS - 1];
+                if (last) height = last.offsetTop + last.offsetHeight;
+            }
+            if (height !== this.scrollHeight) this.scrollHeight = height;
+        },
+
+        /**
+         * Alto que cabe entre el comienzo de la tabla y el borde inferior de la tarjeta
+         * de alto fijo (su `min-height`), descontando el pie de la grilla y el de la
+         * tarjeta. Null si la tarjeta no tiene alto fijo.
+         */
+        availableHeight(scroller) {
+            const card = this.$el?.closest?.('.card');
+            if (!card) return null;
+            const minHeight = parseFloat(getComputedStyle(card).minHeight);
+            if (!minHeight) return null;
+            const cardFooter = Array.from(card.children).find((child) => child.classList.contains('card-footer'));
+            const gridFoot = this.$el.querySelector('.tp-grid__foot');
+            const bottom = card.getBoundingClientRect().top + minHeight - (cardFooter?.offsetHeight ?? 0);
+            const available = bottom - scroller.getBoundingClientRect().top - (gridFoot?.offsetHeight ?? 0);
+            return Math.max(MIN_SCROLL_HEIGHT, Math.floor(available));
         },
 
         removeRow(key) {
@@ -80,6 +185,30 @@ export default {
             this.clearRowError(key);
         },
 
+        /** La única fila vacía no se quita: no habría dónde escribir. */
+        isRemovable(row) {
+            return this.rows.length > 1 || !!row.email || row.emailTypeIds.length > 0;
+        },
+
+        /**
+         * Celda del correo en rojo: por la última validación o, al momento, si la
+         * fila ya tiene categorías y todavía no tiene correo.
+         */
+        emailHasError(row) {
+            const errors = this.rowErrors[row.key];
+            if (errors?.email || errors?.duplicate) return true;
+            return !row.email && (row.emailTypeIds?.length ?? 0) > 0;
+        },
+
+        /** Motivo del error del correo, para el ícono de la celda; '' sin error. */
+        emailErrorText(row) {
+            if (this.rowErrors[row.key]?.duplicate) return 'Correo y categoría repetidos: esta combinación ya está asignada.';
+            if (!this.emailHasError(row)) return '';
+            return (row.emailTypeIds?.length ?? 0) > 0
+                ? 'Falta el correo: elíjalo de la lista o créelo.'
+                : 'Registre el correo.';
+        },
+
         clearRowError(key) {
             if (!(key in this.rowErrors)) return;
             const next = { ...this.rowErrors };
@@ -87,69 +216,10 @@ export default {
             this.rowErrors = next;
         },
 
-        // ─── Avatar de las coincidencias (estilo Outlook) ────────────────────
-        avatarInitial(email) {
-            const first = String(email ?? '').trim().charAt(0);
-            return first ? first.toUpperCase() : '@';
-        },
-        // Color determinístico por correo: el mismo correo siempre pinta igual.
-        avatarColor(email) {
-            const palette = ['#e91e63', '#f4b400', '#4caf50', '#9c27b0', '#2196f3', '#009688', '#ff7043', '#5c6bc0'];
-            const value = String(email ?? '');
-            let hash = 0;
-            for (let i = 0; i < value.length; i++) {
-                hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
-            }
-            return palette[hash % palette.length];
-        },
-        // Versión "subtle" (como los badges bg-*-subtle): fondo del color al 15%
-        // de opacidad y la inicial en el color pleno.
-        avatarStyle(email) {
-            const color = this.avatarColor(email);
-            const r = parseInt(color.slice(1, 3), 16);
-            const g = parseInt(color.slice(3, 5), 16);
-            const b = parseInt(color.slice(5, 7), 16);
-            return {
-                backgroundColor: `rgba(${r}, ${g}, ${b}, 0.15)`,
-                color,
-            };
-        },
-
-        /**
-         * Completa lo digitado hasta un correo con formato VÁLIDO para la
-         * recomendación de "crear nuevo" (nunca se recomienda un correo inválido).
-         *   "nuevo"        => nuevo@gmail.com
-         *   "nuevo@"       => nuevo@gmail.com
-         *   "nuevo@gmail"  => nuevo@gmail.com
-         *   "nuevo@gmail." => nuevo@gmail.com
-         * Devuelve null si no hay completación lógica (p. ej. varios @).
-         */
-        suggestEmail(text) {
-            const t = String(text ?? '').trim().toLowerCase().replace(/\s+/g, '');
-            if (t === '') return null;
-
-            const isValid = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-            if (isValid(t)) return t;
-
-            const parts = t.split('@');
-            if (parts.length > 2) return null; // más de un @: sin recomendación lógica
-
-            const [local, domain = ''] = parts;
-            if (!local) return null; // empieza por @
-
-            if (!t.includes('@')) return `${local}@gmail.com`;
-            if (domain === '') return `${t}gmail.com`;
-            if (!domain.includes('.')) {
-                const completed = `${t}.com`;
-                return isValid(completed) ? completed : null;
-            }
-            if (domain.endsWith('.')) {
-                const completed = `${t}com`;
-                return isValid(completed) ? completed : null;
-            }
-
-            return null;
-        },
+        // Avatar y sugerencia: compartidos con el correo de nómina (utils/thirdPartyEmails.js).
+        avatarInitial: emailAvatarInitial,
+        avatarStyle: emailAvatarStyle,
+        suggestEmail,
 
         // Precarga (edición): agrupa los links por email => una fila por correo
         // con todos sus tipos seleccionados.
@@ -285,80 +355,108 @@ export default {
 </script>
 
 <template>
-    <div>
-        <div v-for="(row, index) in rows" :key="row.key" class="email-row border rounded p-2 mb-2">
-            <div class="d-flex align-items-center justify-content-between mb-1">
-                <label class="mb-0 fw-semibold fs-12">Correo {{ index + 1 }}</label>
-                <button
-                    type="button"
-                    class="btn btn-sm btn-ghost-danger p-0 px-1"
-                    title="Quitar correo"
-                    :disabled="disabled"
-                    @click="removeRow(row.key)"
-                >
-                    <i class="ri-delete-bin-line"></i>
-                </button>
+    <!-- Grilla como las de la ficha del empleado en Iris: cabecera con título y
+         contador, columnas con filetes y campos que llenan su celda. -->
+    <div class="tp-grid" :class="{ 'is-disabled': disabled, 'tp-grid--flush tp-grid--flush-bottom': flush }">
+        <div class="tp-grid__head">
+            <div class="tp-grid__head-txt">
+                <h6>{{ title }}<span v-if="required" class="text-danger ms-1">*</span></h6>
+                <p>{{ countLabel }}</p>
             </div>
-
-            <div class="mb-2">
-                <AutocompleteCreatableInput
-                    v-model="row.email"
-                    :search-url="searchUrl"
-                    placeholder="Digite correo"
-                    label-field="description"
-                    inactive-field="status"
-                    inactive-value="0"
-                    inactive-hint="Este correo está inactivo; se activará al guardar."
-                    :suggest-value="suggestEmail"
-                    new-badge-text="Nuevo"
-                    :disabled="disabled"
-                    :has-error="!!(rowErrors[row.key]?.email || rowErrors[row.key]?.duplicate)"
-                    @update:model-value="clearRowError(row.key)"
-                >
-                    <!-- Avatar estilo Outlook antes de cada coincidencia -->
-                    <template #option-leading="{ row: option }">
-                        <span class="avatar-xxs me-2 flex-shrink-0">
-                            <span
-                                class="avatar-title rounded-circle fs-11"
-                                :style="avatarStyle(option.description)"
-                            >{{ avatarInitial(option.description) }}</span>
-                        </span>
-                    </template>
-                </AutocompleteCreatableInput>
-            </div>
-
-            <div>
-                <label class="fw-semold fs-12">Categoría(s)</label>
-                <Select2
-                    v-model="row.emailTypeIds"
-                    :options="emailTypes"
-                    :multiple="true"
-                    text-field="description"
-                    placeholder="Seleccione ..."
-                    :disabled="disabled"
-                    :show-validation-error="!!(rowErrors[row.key]?.types || rowErrors[row.key]?.duplicate)"
-                    @change="clearRowError(row.key)"
-                />
-            </div>
-
-            <small v-if="rowErrors[row.key]?.duplicate" class="text-danger d-block mt-1">
-                Correo y tipo repetidos: esta combinación ya está asignada.
-            </small>
         </div>
 
-        <button
-            type="button"
-            class="btn btn-sm btn-soft-primary w-100"
-            :disabled="disabled"
-            @click="addRow()"
+        <div
+            ref="scroller"
+            class="tp-grid__scroller"
+            :class="{ 'is-scrolling': scrollHeight !== null }"
+            :style="scrollHeight !== null ? { maxHeight: `${scrollHeight}px` } : null"
         >
-            <i class="ri-add-line me-1"></i>Agregar correo
-        </button>
+            <table class="tp-grid__table">
+                <colgroup>
+                    <col :style="{ width: flush ? 'calc(var(--tp-grid-gutter) + 32px)' : '48px' }">
+                    <col>
+                    <col :style="{ width: '38%' }">
+                    <col :style="{ width: '88px' }">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="text-center">#</th>
+                        <th>Correo electrónico</th>
+                        <th>Categorías</th>
+                        <th class="text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="(row, index) in rows" :key="row.key">
+                        <td class="tp-grid__index">{{ index + 1 }}</td>
+                        <td class="is-field" :class="{ 'has-error': emailHasError(row) }">
+                            <AutocompleteCreatableInput
+                                v-model="row.email"
+                                :search-url="searchUrl"
+                                placeholder="Buscar o crear correo"
+                                label-field="description"
+                                inactive-field="status"
+                                inactive-value="0"
+                                inactive-hint="Este correo está inactivo; se activará al guardar."
+                                :suggest-value="suggestEmail"
+                                new-badge-text="Nuevo"
+                                :disabled="disabled"
+                                :has-error="emailHasError(row)"
+                                @update:model-value="clearRowError(row.key)"
+                            >
+                                <!-- Avatar estilo Outlook antes de cada coincidencia -->
+                                <template #option-leading="{ row: option }">
+                                    <span class="avatar-xxs me-2 flex-shrink-0">
+                                        <span
+                                            class="avatar-title rounded-circle fs-11"
+                                            :style="avatarStyle(option.description)"
+                                        >{{ avatarInitial(option.description) }}</span>
+                                    </span>
+                                </template>
+                            </AutocompleteCreatableInput>
+                            <span
+                                v-if="emailErrorText(row)"
+                                class="tp-grid__cell-alert"
+                                tabindex="0"
+                                :title="emailErrorText(row)"
+                                :aria-label="emailErrorText(row)"
+                            >
+                                <i class="ri-error-warning-line" aria-hidden="true"></i>
+                            </span>
+                        </td>
+                        <td class="is-field" :class="{ 'has-error': !!(rowErrors[row.key]?.types || rowErrors[row.key]?.duplicate) }">
+                            <Select2
+                                v-model="row.emailTypeIds"
+                                :options="emailTypes"
+                                :multiple="true"
+                                text-field="description"
+                                placeholder="Seleccione ..."
+                                :disabled="disabled"
+                                :show-validation-error="!!(rowErrors[row.key]?.types || rowErrors[row.key]?.duplicate)"
+                                @change="clearRowError(row.key)"
+                            />
+                        </td>
+                        <td class="text-center">
+                            <button
+                                type="button"
+                                class="tp-grid__remove"
+                                title="Quitar correo"
+                                aria-label="Quitar correo"
+                                :disabled="disabled || !isRemovable(row)"
+                                @click="removeRow(row.key)"
+                            >
+                                <i class="ri-delete-bin-line"></i>
+                            </button>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="tp-grid__foot">
+            <button type="button" class="tp-grid__foot-btn" :disabled="disabled" @click="addRow()">
+                <i class="ri-add-line"></i> Agregar correo
+            </button>
+        </div>
     </div>
 </template>
-
-<style scoped>
-.email-row {
-    background-color: var(--vz-light-bg-subtle, #f8f9fa);
-}
-</style>
