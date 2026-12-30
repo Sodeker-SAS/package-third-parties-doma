@@ -481,7 +481,7 @@ export default {
 <template>
     <div ref="addressModalTrigger" class="address-modal-trigger">
         <label :for="`${modalId}-input`" class="form-label">Dirección <span v-if="required" class="text-danger">*</span></label>
-        <div class="input-group flex-nowrap">
+        <div class="input-group flex-nowrap" :class="{ 'address-modal-group--error': showValidationError }">
             <div class="position-relative flex-grow-1 address-modal-input-wrap">
                 <input
                     :id="`${modalId}-input`"
@@ -657,6 +657,12 @@ export default {
 </template>
 
 <style scoped>
+/* Con error, el borde rojo abraza también el botón del mapa. */
+.address-modal-group--error > .address-modal-trigger__btn {
+    /* Mismo rojo que .form-control--validation-error (Select2.vue), no el del tema. */
+    border-color: #dc3545 !important;
+}
+
 .address-modal-trigger__btn {
     display: inline-flex;
     align-items: center;

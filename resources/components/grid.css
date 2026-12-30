@@ -1,0 +1,307 @@
+/*
+ * Grilla editable de doma-third-parties (correos, documentos): mismo lenguaje que
+ * las grillas de la ficha del empleado en Iris (employeeGrid.css). Cabecera con
+ * título, contador y botón; columnas con filetes; los campos llenan su celda sin
+ * borde propio y al enfocarlos se marca la celda.
+ *
+ * No es `scoped`: la comparten varios componentes y alcanza el interior de los
+ * campos (AutocompleteCreatableInput, Select2, DateField). Todo cuelga de `tp-grid`.
+ *
+ * Modificadores: `tp-grid--flush` llega a los lados de la tarjeta de la sección
+ * (usa `--third-party-pane-padding`, que define ThirdPartyForm); `--flush-top` y
+ * `--flush-bottom`, también arriba y abajo.
+ */
+.tp-grid {
+    width: 100%;
+    border: 1px solid var(--vz-border-color);
+    border-radius: var(--vz-border-radius, 0.25rem);
+    background: var(--vz-card-bg, #fff);
+    /* Sin overflow: la lista de sugerencias del correo y la de Select2 se salen
+       de la celda y no deben quedar recortadas. */
+}
+
+/* A ras de la tarjeta: el título y la primera y última columna se alinean con
+   los demás campos de la sección. */
+.tp-grid--flush {
+    --tp-grid-gutter: var(--third-party-pane-padding, 1rem);
+    width: auto;
+    margin-inline: calc(-1 * var(--third-party-pane-padding, 0px));
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+}
+
+.tp-grid--flush-bottom {
+    /* Llega también al pie de la tarjeta, que ya pone la línea de abajo. */
+    margin-bottom: calc(-1 * var(--third-party-pane-padding, 0px));
+    border-bottom: 0;
+}
+
+/* Llega también al encabezado de la tarjeta (la sección es solo la grilla). */
+.tp-grid--flush-top {
+    margin-top: calc(-1 * var(--third-party-pane-padding, 0px));
+    border-top: 0;
+}
+
+.tp-grid--flush .tp-grid__head {
+    padding-inline: var(--tp-grid-gutter);
+}
+
+.tp-grid--flush .tp-grid__table th:first-child,
+.tp-grid--flush .tp-grid__table td:first-child {
+    padding-left: var(--tp-grid-gutter) !important;
+}
+
+.tp-grid--flush .tp-grid__table th:last-child,
+.tp-grid--flush .tp-grid__table td:last-child {
+    padding-right: var(--tp-grid-gutter);
+}
+
+.tp-grid__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--vz-border-color);
+}
+
+.tp-grid__head-txt {
+    flex: 1;
+    min-width: 0;
+}
+
+.tp-grid__head-txt h6 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--vz-heading-color, var(--vz-body-color));
+}
+
+.tp-grid__head-txt p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--vz-secondary-color);
+}
+
+/* ── Pie: acción de agregar, como la liquidación de comisiones de Iris ── */
+.tp-grid__foot {
+    padding: 8px 12px;
+    background-color: var(--vz-light);
+    border-top: 1px solid var(--vz-border-color);
+}
+
+.tp-grid--flush .tp-grid__foot {
+    padding-inline: var(--tp-grid-gutter);
+}
+
+.tp-grid__foot-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--vz-primary);
+    cursor: pointer;
+}
+
+.tp-grid__foot-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.tp-grid__foot-btn i {
+    font-size: 15px;
+}
+
+.tp-grid__scroller.is-scrolling {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Con scroll la cabecera queda fija; su línea inferior va como sombra porque con
+   border-collapse el borde no viaja con la celda pegada. */
+.tp-grid__scroller.is-scrolling .tp-grid__table th {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    border-bottom: 0;
+    box-shadow: inset 0 -1px 0 var(--vz-border-color);
+}
+
+.tp-grid__table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.tp-grid__table th {
+    padding: 8px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--vz-secondary-color);
+    text-align: left;
+    white-space: nowrap;
+    background: var(--vz-light);
+    border-bottom: 1px solid var(--vz-border-color);
+}
+
+.tp-grid__table td {
+    padding: 10px 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--vz-border-color);
+}
+
+.tp-grid__table th + th,
+.tp-grid__table td + td {
+    border-left: 1px solid var(--vz-border-color);
+}
+
+.tp-grid__table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.tp-grid__table tbody tr:hover {
+    background: rgba(var(--vz-primary-rgb), 0.03);
+}
+
+/* Campos que llenan la celda: sin borde ni radio propios; al enfocarlos se
+   marca la celda. */
+.tp-grid__table td.is-field {
+    padding: 0;
+    position: relative;
+}
+
+.tp-grid__table td.is-field:focus-within {
+    box-shadow: inset 0 0 0 1.5px rgba(var(--vz-primary-rgb), 0.55);
+}
+
+/* Error: fondo rojo tenue (sin recuadro, que en filas seguidas se ve pesado) y,
+   en el correo, el ícono con el motivo. Al enfocar manda el marco del foco. */
+.tp-grid__table td.is-field.has-error {
+    background-color: rgba(var(--vz-danger-rgb), 0.06);
+}
+
+.tp-grid__table td.is-field.has-error input.form-control::placeholder {
+    color: rgba(var(--vz-danger-rgb), 0.7);
+}
+
+.tp-grid__table td.is-field input.form-control {
+    height: 46px;
+    padding: 0 12px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.tp-grid__table td.is-field.has-error input.form-control {
+    padding-right: 32px;
+}
+
+/* Select2 sencillo dentro de la celda: alto de la fila, sin marco. */
+.tp-grid__table td.is-field .select2-container .select2-selection--single {
+    height: 46px !important;
+    padding-left: 12px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.tp-grid__table td.is-field .select2-container .select2-selection--single .select2-selection__arrow {
+    top: 50% !important;
+    transform: translateY(-50%);
+}
+
+/* Select2 múltiple dentro de la celda: etiquetas centradas en una línea (si no
+   caben, bajan), la búsqueda no fuerza otra fila y la flecha va al centro. */
+.tp-grid__table td.is-field .select2-container .select2-selection {
+    min-height: 46px !important;
+    padding: 6px 32px 6px 10px !important;
+    align-content: center !important;
+    align-items: center !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.tp-grid__table td.is-field .select2-container .select2-selection--multiple .select2-selection__rendered {
+    align-content: center !important;
+    gap: 4px;
+}
+
+.tp-grid__table td.is-field .select2-container .select2-selection--multiple .select2-selection__choice {
+    margin: 0 !important;
+    padding: 2px 7px !important;
+    border: 0 !important;
+    font-size: 0.75rem !important;
+    line-height: 1.125rem !important;
+}
+
+.tp-grid__table td.is-field .select2-container .select2-search--inline,
+.tp-grid__table td.is-field .select2-container .select2-search--inline .select2-search__field {
+    height: 30px !important;
+    min-height: 30px !important;
+    max-height: 30px !important;
+    line-height: 30px !important;
+}
+
+/* Con etiquetas, la búsqueda solo ocupa lo que sobra en la línea. */
+.tp-grid__table td.is-field .select2-container--has-value .select2-search--inline {
+    flex: 1 1 1.5em !important;
+    min-width: 1.5em !important;
+    margin-left: 4px !important;
+}
+
+.tp-grid__table td.is-field .select2-container .select2-selection--multiple::after {
+    top: 50% !important;
+}
+
+.tp-grid__index {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--vz-secondary-color);
+    font-variant-numeric: tabular-nums;
+}
+
+/* A ras de la tarjeta, el número se alinea con el título de la grilla. */
+.tp-grid--flush .tp-grid__table th:first-child,
+.tp-grid--flush .tp-grid__index {
+    text-align: left !important;
+    padding-right: 0;
+}
+
+.tp-grid__cell-alert {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    z-index: 3;
+    transform: translateY(-50%);
+    font-size: 15px;
+    line-height: 1;
+    color: var(--vz-danger);
+    cursor: help;
+}
+
+.tp-grid__remove {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 17px;
+    line-height: 1;
+    color: var(--vz-danger);
+    cursor: pointer;
+}
+
+.tp-grid__remove:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}

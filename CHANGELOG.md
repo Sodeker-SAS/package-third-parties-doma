@@ -4,6 +4,56 @@ Cambios de `sodeker/third-parties-doma`. Las versiones siguen [SemVer](https://s
 mientras el diseño se define van en `0.x`, y un cambio que obliga a ajustar las apps sube el
 número del medio.
 
+## [Sin publicar]
+
+No obliga a ajustar las apps: `ThirdPartyForm` recibe los mismos props y emite los mismos
+eventos. Para llevar los botones arriba, cada app los pasa al slot `actions`.
+
+### Cambiado
+
+- **Diseño del formulario (`variant` `tabs`)**: dos columnas. A la izquierda, fija al
+  desplazarse, la tarjeta del perfil (foto, nombre, identificación y tipos), el menú y la
+  firma abajo. El menú (`FormNav`) reemplaza las pestañas y el submenú: un grupo por pestaña
+  que se pliega, con sus secciones debajo en árbol, la cantidad de campos por llenar (roja con
+  errores, amarilla con pendientes) y un visto verde en las obligatorias completas. A la
+  derecha, la sección abierta con su título y un pie con lo que falta en ella y Anterior /
+  Siguiente, que recorren todas las secciones. La variante `sheet` y la ficha no cambian.
+- **Slot `actions`**: los botones de la página (Cancelar, Guardar) van arriba, a la derecha
+  del título de la sección, que queda fijo al desplazarse. Opcional: sin él, la página sigue
+  poniendo sus botones donde quiera.
+- Una sección de extensión puede declarar `required: true` (Datos Personales del
+  colaborador) para llevar el visto de completa.
+- **Foto y firma**: el clic en ellas las abre en grande con Fancybox, como los adjuntos de
+  Iris; la firma se cambia con «Cambiar», debajo. Bajo el nombre va solo el número de
+  identificación, y sin nombre se ve «—».
+
+- **Correos (`ThirdPartyEmailsField`)**: grilla como las de la ficha del empleado en Iris
+  (cabecera con título y contador, «Agregar correo» al pie; columnas Correo electrónico, Categorías
+  y Acciones; los campos llenan la celda). Props nuevos opcionales: `title` (por defecto
+  «Correos»), `required` (asterisco en el título) y `flush` (a ras de la tarjeta de la sección). Se ve así también en Empresa (Suite).
+
+- **Documentos (`AttachmentsSection`)**: la misma grilla que los correos. «Subir
+  archivos» al pie (también se sueltan sobre la grilla; sin documentos, la grilla es la zona de
+  carga) y el contador en el encabezado Archivo; columnas #, Archivo,
+  Clasificación, Detalle y Acciones; si la clasificación vence, las fechas van en una
+  sub-fila. Desde cinco, los filtros van en una fila y lo que no cabe en «··· +N». En la ficha (`readonly`) se ve
+  la misma tabla en texto. Prop nuevo opcional `flush`; el formulario lo usa.
+  Ya no se marca un documento como privado al subirlo (sale el candado de las acciones).
+  Props nuevos `accept` (extensiones) y `maxSizeMb`: filtran el selector y lo que se suelta, y
+  lo rechazado se avisa por nombre. `ThirdPartyForm` los recibe como `attachmentAccept`,
+  `attachmentMaxSizeMb` y `attachmentHint`.
+- Los estilos de la grilla viven en `resources/components/grid.css`, compartido por
+  correos y documentos.
+
+### Dependencias
+
+- `@fancyapps/ui` ^6 pasa a ser dependencia compartida (`peerDependencies`). Iris y Suite ya
+  la tienen; tras actualizar el paquete hay que reiniciar Vite.
+
+### Quitado
+
+- `SectionNav`, pieza interna que reemplazó `FormNav`.
+
 ## [0.6.0] - 2026-12-23
 
 Obliga a ajustar las apps que usaban `BaseThirdPartyType` o `BASE_THIRD_PARTY_TYPES` (hoy

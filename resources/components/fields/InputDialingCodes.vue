@@ -134,7 +134,7 @@ export default {
 </script>
 
 <template>
-    <div class="input-group position-relative">
+    <div class="input-group position-relative" :class="{ 'dialing-codes-group--error': invalid }">
         <!-- Botón de prefijo -->
         <button
             type="button"
@@ -204,6 +204,12 @@ export default {
 </template>
 
 <style scoped>
+/* Con error, el borde rojo abraza también el indicativo. */
+.dialing-codes-group--error > .btn {
+    /* Mismo rojo que .form-control--validation-error (Select2.vue), no el del tema. */
+    border-color: #dc3545 !important;
+}
+
 .input-group {
     width: 100%;
 }

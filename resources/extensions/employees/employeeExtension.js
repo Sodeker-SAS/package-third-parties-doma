@@ -43,6 +43,8 @@ export const EMPLOYEE_SECTIONS = [
         label: 'Datos Personales',
         description: 'Nacimiento, sangre y tallas',
         icon: 'ri-user-heart-line',
+        // Fecha de nacimiento, género y tipo de sangre son siempre obligatorios.
+        required: true,
         fields: ['birthDate', 'genderId', 'bloodTypeId', 'costCenterCode', 'payrollEmail', 'pants', 'shirts', 'shoes', 'sizesDate'],
     },
     {

@@ -4,6 +4,7 @@
     "type": "module",
     "description": "Fuente Vue del paquete Composer sodeker/third-parties-doma. No se publica en npm ni tiene build propio: lo compila el Vite de cada aplicación.",
     "peerDependencies": {
+        "@fancyapps/ui": "^6",
         "@vue-leaflet/vue-leaflet": "^0.10",
         "bootstrap": "^5.3",
         "flatpickr": "^4.6",
