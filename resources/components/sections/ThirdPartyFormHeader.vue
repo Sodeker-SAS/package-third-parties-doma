@@ -27,12 +27,14 @@
      */
     export default {
         name: 'ThirdPartyFormHeader',
-        emits: ['update:attachments'],
+        emits: ['update:attachments', 'update:status'],
         props: {
             /** Estado de adjuntos: `{ avatar, signature, documents, removed }`, o null. */
             attachments: { type: Object, default: null },
             /** Nombre que se va diligenciando. */
             name: { type: String, default: '' },
+            /** Lo que se ve mientras no hay nombre. */
+            emptyName: { type: String, default: '—' },
             /**
              * Iniciales del avatar sin foto. Null: las dos primeras palabras de `name`
              * (razón social o nombre libre). La persona natural manda las de su primer
@@ -44,8 +46,19 @@
             /** Descripciones de los tipos tercero marcados (sin el slot `types`). */
             types: { type: Array, default: () => [] },
             disabled: { type: Boolean, default: false },
+            /**
+             * Estado del tercero: píldora sobre el borde inferior de la foto («Activo»
+             * en verde, «Inactivo» en gris) que se toca para cambiarlo. Null: sin píldora.
+             */
+            status: { type: Boolean, default: null },
+            statusDisabled: { type: Boolean, default: false },
             /** La foto y la firma guardadas no se cambian ni se quitan; si faltan, se suben. */
             protectSaved: { type: Boolean, default: false },
+            /**
+             * Ficha de solo lectura: la foto y la firma solo se ven (sin cámara, sin
+             * Cambiar / Quitar) y, sin firma, no se pinta su recuadro.
+             */
+            readonly: { type: Boolean, default: false },
         },
         data() {
             return { accept: ACCEPT, dragging: null, avatarMenu: false };
@@ -66,6 +79,11 @@
             signatureProtected() {
                 return this.isProtected('signature');
             },
+            statusLabel() {
+                const current = this.status ? 'Activo' : 'Inactivo';
+                if (this.statusDisabled) return current;
+                return `${current} · clic para ${this.status ? 'inactivar' : 'activar'}`;
+            },
             avatarInitials() {
                 if (this.initials !== null) return this.initials;
                 return this.name.trim() ? thirdPartyInitials(this.name) : '';
@@ -85,7 +103,7 @@
             },
             pick(kind) {
                 this.avatarMenu = false;
-                if (!this.disabled && !this.isProtected(kind)) this.$refs[`${kind}Input`]?.click();
+                if (!this.readonly && !this.disabled && !this.isProtected(kind)) this.$refs[`${kind}Input`]?.click();
             },
             /** Cámara: sin foto la sube; con foto abre el menú Cambiar / Quitar. */
             onCameraClick() {
@@ -108,7 +126,7 @@
             },
             onDrop(kind, event) {
                 this.dragging = null;
-                if (!this.disabled && this.hasMedia) this.set(kind, event.dataTransfer?.files?.[0]);
+                if (!this.readonly && !this.disabled && this.hasMedia) this.set(kind, event.dataTransfer?.files?.[0]);
             },
             /** Abre la foto o la firma en grande. */
             view(kind) {
@@ -136,7 +154,7 @@
             <div
                 ref="avatarBox"
                 class="position-relative flex-shrink-0 third-party-profile__avatar-box"
-                @dragover.prevent="hasMedia && !disabled && (dragging = 'avatar')"
+                @dragover.prevent="hasMedia && !disabled && !readonly && (dragging = 'avatar')"
                 @dragleave.prevent="dragging = null"
                 @drop.prevent="onDrop('avatar', $event)"
             >
@@ -156,11 +174,25 @@
                         <i v-else class="ri-user-3-line"></i>
                     </div>
                 </div>
-                <template v-if="hasMedia">
+                <!-- Estado: píldora sobre el borde inferior de la foto; se toca para cambiarlo -->
+                <button
+                    v-if="status !== null"
+                    type="button"
+                    class="third-party-profile__status position-absolute"
+                    :class="status ? 'is-active' : 'is-inactive'"
+                    :disabled="statusDisabled"
+                    :title="statusLabel"
+                    :aria-label="statusLabel"
+                    :aria-pressed="status ? 'true' : 'false'"
+                    @click="$emit('update:status', !status)"
+                >
+                    <span class="third-party-profile__status-dot" aria-hidden="true"></span>{{ status ? 'Activo' : 'Inactivo' }}
+                </button>
+                <template v-if="hasMedia && !readonly">
                     <button
                         v-if="!avatarProtected"
                         type="button"
-                        class="third-party-profile__camera btn btn-primary btn-icon rounded-circle position-absolute end-0 bottom-0"
+                        class="third-party-profile__camera btn btn-primary btn-icon rounded-circle position-absolute end-0 top-0"
                         :disabled="disabled"
                         :title="avatar ? 'Foto' : 'Subir Foto'"
                         :aria-label="avatar ? 'Foto' : 'Subir Foto'"
@@ -181,9 +213,10 @@
                 </template>
             </div>
 
-            <h5 class="mt-3 mb-1 third-party-profile__name" :class="{ 'text-muted': !name.trim() }">{{ name.trim() || '—' }}</h5>
+            <h5 class="mb-1 third-party-profile__name" :class="[status !== null ? 'mt-4' : 'mt-3', { 'text-muted': !name.trim() }]">{{ name.trim() || emptyName }}</h5>
             <p class="text-muted mb-0">{{ summary || 'Sin identificación' }}</p>
-            <div class="mt-3 d-flex justify-content-center">
+            <!-- Todo el ancho del perfil y sin crecer con su contenido: los tipos van en una fila -->
+            <div class="mt-3 d-flex justify-content-center w-100 third-party-profile__types">
                 <slot name="types">
                     <div class="d-flex flex-wrap justify-content-center gap-1">
                         <span v-for="type in types" :key="type" class="badge bg-primary-subtle text-primary">{{ type }}</span>
@@ -200,9 +233,9 @@
 
         <!-- Firma -->
         <div
-            v-if="hasMedia"
+            v-if="hasMedia && (!readonly || signature?.url)"
             class="third-party-profile__signature"
-            @dragover.prevent="!disabled && (dragging = 'signature')"
+            @dragover.prevent="!disabled && !readonly && (dragging = 'signature')"
             @dragleave.prevent="dragging = null"
             @drop.prevent="onDrop('signature', $event)"
         >
@@ -220,15 +253,14 @@
                     <span class="d-block fs-12 text-muted">Imagen de la firma</span>
                 </span>
             </button>
-            <p v-if="signature" class="fs-12 mb-0 mt-1 text-center">
-                <span class="text-muted">Firma</span>
-                <template v-if="!signatureProtected">
-                    <span class="text-muted mx-1">·</span>
-                    <button type="button" class="btn btn-link p-0 fs-12 align-baseline text-decoration-none" :disabled="disabled" @click="pick('signature')">Cambiar</button>
-                    <span class="text-muted mx-1">·</span>
-                    <button type="button" class="btn btn-link link-danger p-0 fs-12 align-baseline text-decoration-none" :disabled="disabled" @click="clear('signature')">Quitar</button>
-                </template>
-            </p>
+            <div v-if="signature && !signatureProtected && !readonly" class="d-flex gap-2 mt-2">
+                <button type="button" class="btn btn-sm btn-light flex-fill third-party-profile__signature-btn" :disabled="disabled" @click="pick('signature')">
+                    <i class="ri-upload-2-line align-bottom me-1"></i>Cambiar
+                </button>
+                <button type="button" class="btn btn-sm btn-light flex-fill third-party-profile__signature-btn third-party-profile__signature-btn--danger" :disabled="disabled" @click="clear('signature')">
+                    <i class="ri-delete-bin-line align-bottom me-1"></i>Quitar
+                </button>
+            </div>
             <input ref="signatureInput" type="file" class="d-none" :accept="accept" @change="onFileChange('signature', $event)">
         </div>
     </div>
@@ -252,6 +284,14 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
+}
+
+.third-party-profile__types {
+    min-width: 0;
+}
+
+.third-party-profile__types > :slotted(*) {
+    min-width: 0;
 }
 
 .third-party-profile__name {
@@ -288,6 +328,52 @@
     outline-offset: 3px;
 }
 
+.third-party-profile__status {
+    left: 50%;
+    bottom: 0;
+    z-index: 2;
+    transform: translate(-50%, 45%);
+    white-space: nowrap;
+    box-shadow: 0 0 0 2px var(--vz-card-bg, #fff);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid transparent;
+    border-radius: 50rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.third-party-profile__status-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background-color: currentColor;
+}
+
+.third-party-profile__status.is-active {
+    background-color: var(--vz-success-bg-subtle);
+    color: var(--vz-success-text-emphasis);
+}
+
+.third-party-profile__status.is-inactive {
+    background-color: var(--vz-light);
+    color: var(--vz-secondary-color);
+}
+
+.third-party-profile__status:not(:disabled):hover {
+    border-color: currentColor;
+}
+
+.third-party-profile__status:disabled {
+    cursor: default;
+    opacity: 1;
+}
+
 .third-party-profile__camera {
     width: 2rem;
     height: 2rem;
@@ -296,10 +382,9 @@
 }
 
 .third-party-profile__menu {
-    top: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    margin-top: 0.25rem;
+    top: 2.25rem;
+    left: 100%;
+    margin-left: -1.5rem;
 }
 
 .third-party-profile__signature-box {
@@ -311,6 +396,23 @@
 .third-party-profile__drop {
     border-color: var(--vz-primary) !important;
     background-color: var(--vz-primary-bg-subtle) !important;
+}
+
+/* Cambiar / Quitar bajo la firma: neutros, toman el color de su acción al pasar. */
+.third-party-profile__signature-btn {
+    font-size: 0.75rem;
+    color: var(--vz-secondary-color);
+}
+
+.third-party-profile__signature-btn:not(:disabled):hover {
+    color: var(--vz-primary);
+    background-color: var(--vz-primary-bg-subtle);
+    border-color: transparent;
+}
+
+.third-party-profile__signature-btn--danger:not(:disabled):hover {
+    color: var(--vz-danger);
+    background-color: var(--vz-danger-bg-subtle);
 }
 
 .third-party-profile__signature-img {

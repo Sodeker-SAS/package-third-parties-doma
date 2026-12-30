@@ -50,12 +50,42 @@
                 };
             },
         },
+        watch: {
+            invalid() {
+                this.syncAltInput();
+            },
+            small() {
+                this.syncAltInput();
+            },
+            disabled() {
+                this.$nextTick(this.syncAltInput);
+            },
+        },
+        mounted() {
+            this.syncAltInput();
+        },
+        methods: {
+            /**
+             * flatpickr crea el input visible (`altInput`) una sola vez, con las clases
+             * de ese momento; si `invalid` o `disabled` cambian después (o el campo nace
+             * deshabilitado), solo lo recibe el input original, que está oculto. Aquí se
+             * copian al visible.
+             */
+            syncAltInput() {
+                const altInput = this.$refs.picker?.fp?.altInput;
+                if (!altInput) return;
+                altInput.classList.toggle('form-control--validation-error', this.invalid);
+                altInput.classList.toggle('form-control-sm', this.small);
+                altInput.disabled = this.disabled;
+            },
+        },
     };
 </script>
 
 <template>
     <div class="date-field position-relative">
         <flat-pickr
+            ref="picker"
             :id="id"
             v-model="value"
             :config="config"
@@ -75,6 +105,13 @@
 .date-field :deep(.date-field__input[readonly]:not(:disabled)) {
     background-color: var(--vz-input-bg-custom, var(--vz-secondary-bg));
     cursor: pointer;
+}
+
+/* El tema pinta `.flatpickr-input[readonly]` con fondo de input y puntero, y
+   gana al gris de deshabilitado de Bootstrap: aquí se devuelve. */
+.date-field :deep(.date-field__input:disabled) {
+    background-color: var(--vz-input-disabled-bg, var(--vz-tertiary-bg));
+    cursor: default;
 }
 
 .date-field__icon {

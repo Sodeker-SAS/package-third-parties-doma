@@ -52,7 +52,7 @@ export const EMPLOYEE_SECTIONS = [
         label: 'Entidades',
         description: 'Pago y seguridad social',
         icon: 'ri-bank-line',
-        fields: ['bankId', 'accountTypeId', 'accountNumber', 'epsId', 'arlId', 'levelArl', 'afpId', 'ccfId', 'layoffId'],
+        fields: ['bankId', 'accountTypeId', 'accountNumber', 'epsId', 'arlId', 'affiliationDateArl', 'levelArl', 'afpId', 'ccfId', 'layoffId'],
     },
     { key: 'family', label: 'Familiares', description: 'Grupo familiar y beneficiarios', icon: 'ri-group-line', fields: ['familyMembers'] },
 ];
@@ -101,6 +101,10 @@ export function validateEmployeeState(state, requirements = {}) {
     const required = new Set([...ALWAYS_REQUIRED, ...Object.keys(requirements).filter((field) => requirements[field])]);
     EMPLOYEE_SECTIONS.flatMap((section) => section.fields).forEach((field) => {
         if (field !== 'familyMembers' && required.has(field) && blank(state[field])) errors[`${EMPLOYEES_FORM}.${field}`] = true;
+    });
+    // Fecha de afiliación sin su entidad: falta la entidad, sea o no obligatoria.
+    SOCIAL_SECURITY.forEach((entity) => {
+        if (!blank(state[entity.date]) && blank(state[entity.field])) errors[`${EMPLOYEES_FORM}.${entity.field}`] = true;
     });
     if ((state.familyMembers ?? []).some((member) => blank(member.identification) || blank(member.fullName) || blank(member.kinship))) {
         errors[`${EMPLOYEES_FORM}.familyMembers`] = true;

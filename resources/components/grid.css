@@ -204,6 +204,23 @@
     padding-right: 32px;
 }
 
+/* Buscador de terceros (AutocompleteInput) dentro de la celda: pinta su propio
+   marco, que aquí sobra. */
+.tp-grid__table td.is-field .autocomplete-input-wrap {
+    min-height: 46px;
+    padding: 0 12px;
+    align-items: center;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+/* Fecha (DateField) dentro de la celda: deja sitio al ícono del calendario. */
+.tp-grid__table td.is-field .date-field input.form-control {
+    padding-right: 2.25rem;
+}
+
 /* Select2 sencillo dentro de la celda: alto de la fila, sin marco. */
 .tp-grid__table td.is-field .select2-container .select2-selection--single {
     height: 46px !important;

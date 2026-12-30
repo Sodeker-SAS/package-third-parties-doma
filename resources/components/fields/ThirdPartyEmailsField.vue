@@ -2,9 +2,15 @@
 import AutocompleteCreatableInput from './AutocompleteCreatableInput.vue';
 import Select2 from './Select2.vue';
 import '../grid.css';
+import { emailAvatarInitial, emailAvatarStyle, suggestEmail } from '../../utils/thirdPartyEmails.js';
 
-/** Filas visibles antes de que la tabla se desplace por dentro. */
+/**
+ * Filas visibles antes de desplazarse, solo cuando la tarjeta que la contiene no
+ * tiene alto fijo (p. ej. Empresa). Con alto fijo, la tabla llega hasta su borde.
+ */
 const MAX_VISIBLE_ROWS = 8;
+/** Alto mínimo de la zona con scroll (px), para que nunca quede aplastada. */
+const MIN_SCROLL_HEIGHT = 150;
 
 /**
  * Card de creación/asignación de correos de un tercero (compartida entre los
@@ -57,7 +63,7 @@ export default {
     data() {
         return {
             rowErrors: {}, // key => { email: bool, types: bool, duplicate: bool }
-            /** Alto máximo de la tabla (px) cuando pasa de MAX_VISIBLE_ROWS filas; null sin límite. */
+            /** Alto máximo de la tabla (px) cuando no cabe; null sin límite. */
             scrollHeight: null,
         };
     },
@@ -90,6 +96,23 @@ export default {
             this.rows = preloaded.length > 0 ? preloaded : [this.emptyRow()];
         }
         this.$nextTick(this.measureScroll);
+        window.addEventListener('resize', this.measureScroll);
+        // Al mostrarse la sección (v-show) o cambiar el contenido, la tabla cambia de
+        // tamaño; al cambiar el alto de la pantalla, la tarjeta. Las dos se observan.
+        if (typeof ResizeObserver !== 'undefined') {
+            this.scrollObserver = new ResizeObserver(() => this.measureScroll());
+            this.$nextTick(() => {
+                const table = this.$refs.scroller?.querySelector('table');
+                if (table) this.scrollObserver.observe(table);
+                const card = this.$el?.closest?.('.card');
+                if (card) this.scrollObserver.observe(card);
+            });
+        }
+    },
+
+    beforeUnmount() {
+        window.removeEventListener('resize', this.measureScroll);
+        this.scrollObserver?.disconnect();
     },
 
     // Las filas cambian de alto (categorías que bajan de línea, avisos): se mide
@@ -123,12 +146,36 @@ export default {
          */
         measureScroll() {
             const scroller = this.$refs.scroller;
+            // Oculta (otra sección abierta): se mide al mostrarse.
+            if (!scroller || !scroller.offsetParent) return;
+            const table = scroller.querySelector('table');
+            const available = this.availableHeight(scroller);
             let height = null;
-            if (scroller && this.rows.length > MAX_VISIBLE_ROWS) {
+            if (available !== null) {
+                // Tarjeta de alto fijo: se desplaza solo si la tabla pasa de su borde.
+                if (table && table.offsetHeight > available) height = available;
+            } else if (this.rows.length > MAX_VISIBLE_ROWS) {
                 const last = scroller.querySelectorAll('tbody > tr')[MAX_VISIBLE_ROWS - 1];
                 if (last) height = last.offsetTop + last.offsetHeight;
             }
             if (height !== this.scrollHeight) this.scrollHeight = height;
+        },
+
+        /**
+         * Alto que cabe entre el comienzo de la tabla y el borde inferior de la tarjeta
+         * de alto fijo (su `min-height`), descontando el pie de la grilla y el de la
+         * tarjeta. Null si la tarjeta no tiene alto fijo.
+         */
+        availableHeight(scroller) {
+            const card = this.$el?.closest?.('.card');
+            if (!card) return null;
+            const minHeight = parseFloat(getComputedStyle(card).minHeight);
+            if (!minHeight) return null;
+            const cardFooter = Array.from(card.children).find((child) => child.classList.contains('card-footer'));
+            const gridFoot = this.$el.querySelector('.tp-grid__foot');
+            const bottom = card.getBoundingClientRect().top + minHeight - (cardFooter?.offsetHeight ?? 0);
+            const available = bottom - scroller.getBoundingClientRect().top - (gridFoot?.offsetHeight ?? 0);
+            return Math.max(MIN_SCROLL_HEIGHT, Math.floor(available));
         },
 
         removeRow(key) {
@@ -169,69 +216,10 @@ export default {
             this.rowErrors = next;
         },
 
-        // ─── Avatar de las coincidencias (estilo Outlook) ────────────────────
-        avatarInitial(email) {
-            const first = String(email ?? '').trim().charAt(0);
-            return first ? first.toUpperCase() : '@';
-        },
-        // Color determinístico por correo: el mismo correo siempre pinta igual.
-        avatarColor(email) {
-            const palette = ['#e91e63', '#f4b400', '#4caf50', '#9c27b0', '#2196f3', '#009688', '#ff7043', '#5c6bc0'];
-            const value = String(email ?? '');
-            let hash = 0;
-            for (let i = 0; i < value.length; i++) {
-                hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
-            }
-            return palette[hash % palette.length];
-        },
-        // Versión "subtle" (como los badges bg-*-subtle): fondo del color al 15%
-        // de opacidad y la inicial en el color pleno.
-        avatarStyle(email) {
-            const color = this.avatarColor(email);
-            const r = parseInt(color.slice(1, 3), 16);
-            const g = parseInt(color.slice(3, 5), 16);
-            const b = parseInt(color.slice(5, 7), 16);
-            return {
-                backgroundColor: `rgba(${r}, ${g}, ${b}, 0.15)`,
-                color,
-            };
-        },
-
-        /**
-         * Completa lo digitado hasta un correo con formato VÁLIDO para la
-         * recomendación de "crear nuevo" (nunca se recomienda un correo inválido).
-         *   "nuevo"        => nuevo@gmail.com
-         *   "nuevo@"       => nuevo@gmail.com
-         *   "nuevo@gmail"  => nuevo@gmail.com
-         *   "nuevo@gmail." => nuevo@gmail.com
-         * Devuelve null si no hay completación lógica (p. ej. varios @).
-         */
-        suggestEmail(text) {
-            const t = String(text ?? '').trim().toLowerCase().replace(/\s+/g, '');
-            if (t === '') return null;
-
-            const isValid = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-            if (isValid(t)) return t;
-
-            const parts = t.split('@');
-            if (parts.length > 2) return null; // más de un @: sin recomendación lógica
-
-            const [local, domain = ''] = parts;
-            if (!local) return null; // empieza por @
-
-            if (!t.includes('@')) return `${local}@gmail.com`;
-            if (domain === '') return `${t}gmail.com`;
-            if (!domain.includes('.')) {
-                const completed = `${t}.com`;
-                return isValid(completed) ? completed : null;
-            }
-            if (domain.endsWith('.')) {
-                const completed = `${t}com`;
-                return isValid(completed) ? completed : null;
-            }
-
-            return null;
-        },
+        // Avatar y sugerencia: compartidos con el correo de nómina (utils/thirdPartyEmails.js).
+        avatarInitial: emailAvatarInitial,
+        avatarStyle: emailAvatarStyle,
+        suggestEmail,
 
         // Precarga (edición): agrupa los links por email => una fila por correo
         // con todos sus tipos seleccionados.
@@ -405,7 +393,7 @@ export default {
                             <AutocompleteCreatableInput
                                 v-model="row.email"
                                 :search-url="searchUrl"
-                                placeholder="nombre@empresa.com"
+                                placeholder="Buscar o crear correo"
                                 label-field="description"
                                 inactive-field="status"
                                 inactive-value="0"

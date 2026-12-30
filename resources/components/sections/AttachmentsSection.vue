@@ -16,6 +16,9 @@
 
     const { showAlert } = useAlert();
 
+    /** Alto mínimo de la lista con scroll, aunque la pantalla sea muy baja (~3 filas). */
+    const MIN_SCROLL_HEIGHT = 150;
+
     /** Extensión en minúscula, con punto («.pdf»); '' si no tiene. */
     const extensionOf = (name) => {
         const match = /\.[^.]+$/.exec(String(name ?? ''));
@@ -97,6 +100,8 @@
                 /** Filtros que caben en una fila (los demás van a «··· +N»). */
                 fittingFilters: Infinity,
                 moreOpen: false,
+                /** Alto máximo de la lista (px) cuando llega al borde de la tarjeta; null, sin scroll. */
+                scrollHeight: null,
             };
         },
         computed: {
@@ -177,12 +182,61 @@
         mounted() {
             document.addEventListener('mousedown', this.closeMore);
             if (this.showFilters) this.$nextTick(this.observeFilters);
+            this.$nextTick(this.observeScroll);
+            window.addEventListener('resize', this.measureScroll);
         },
         beforeUnmount() {
             document.removeEventListener('mousedown', this.closeMore);
             this.unobserveFilters();
+            window.removeEventListener('resize', this.measureScroll);
+            this.scrollObserver?.disconnect();
+        },
+        // La lista aparece con el primer documento y cambia de alto con las filas
+        // (vigencias, avisos): se observa la tabla nueva y se mide tras cada render.
+        updated() {
+            this.observeScroll();
+            this.measureScroll();
         },
         methods: {
+            /** Observa la tarjeta y la tabla (si la hay) para recalcular el scroll. */
+            observeScroll() {
+                if (typeof ResizeObserver === 'undefined') return;
+                if (!this.scrollObserver) {
+                    this.scrollObserver = new ResizeObserver(() => this.measureScroll());
+                    const card = this.$el?.closest?.('.card');
+                    if (card) this.scrollObserver.observe(card);
+                }
+                const table = this.$refs.scroller?.querySelector('table') ?? null;
+                if (table === this.observedTable) return;
+                if (this.observedTable) this.scrollObserver.unobserve(this.observedTable);
+                if (table) this.scrollObserver.observe(table);
+                this.observedTable = table;
+            },
+            /**
+             * En una tarjeta de alto fijo (`tabs`), la lista crece hasta su borde
+             * inferior y desde ahí se desplaza, con la cabecera y «Subir archivos»
+             * siempre a la vista. Sin alto fijo (Suite), crece con su contenido.
+             */
+            measureScroll() {
+                const scroller = this.$refs.scroller;
+                // Sin documentos, u oculta (otra sección abierta): se mide al mostrarse.
+                if (!scroller || !scroller.offsetParent) {
+                    if (!scroller && this.scrollHeight !== null) this.scrollHeight = null;
+                    return;
+                }
+                const card = this.$el.closest?.('.card');
+                const minHeight = card ? parseFloat(getComputedStyle(card).minHeight) : 0;
+                let height = null;
+                if (minHeight) {
+                    const cardFooter = Array.from(card.children).find((child) => child.classList.contains('card-footer'));
+                    const gridFoot = this.$el.querySelector('.tp-grid__foot');
+                    const bottom = card.getBoundingClientRect().top + minHeight - (cardFooter?.offsetHeight ?? 0);
+                    const available = Math.max(MIN_SCROLL_HEIGHT, Math.floor(bottom - scroller.getBoundingClientRect().top - (gridFoot?.offsetHeight ?? 0)));
+                    const table = scroller.querySelector('table');
+                    if (table && table.offsetHeight > available) height = available;
+                }
+                if (height !== this.scrollHeight) this.scrollHeight = height;
+            },
             update(patch) {
                 this.$emit('update:modelValue', { ...this.state, ...patch });
             },
@@ -218,6 +272,11 @@
                 if (accepted.length) {
                     this.filter = 'all';
                     this.update({ documents: [...this.state.documents, ...accepted.map((file) => createPendingAttachment(file))] });
+                    // Con scroll, los nuevos quedan al fondo: se llevan a la vista.
+                    this.$nextTick(() => {
+                        const scroller = this.$refs.scroller;
+                        if (scroller && this.scrollHeight !== null) scroller.scrollTop = scroller.scrollHeight;
+                    });
                 }
                 if (badFormat.length || tooBig.length) {
                     const lines = [];
@@ -413,7 +472,13 @@
             <p v-if="editable && hint" class="attachments-grid__empty-hint">{{ hint }}</p>
         </div>
 
-        <div v-else class="attachments-grid__scroller">
+        <div
+            v-else
+            ref="scroller"
+            class="tp-grid__scroller attachments-grid__scroller"
+            :class="{ 'is-scrolling': scrollHeight !== null }"
+            :style="scrollHeight !== null ? { maxHeight: `${scrollHeight}px` } : null"
+        >
             <table class="tp-grid__table attachments-grid__table">
                 <colgroup>
                     <col :style="{ width: flush ? 'calc(var(--tp-grid-gutter) + 32px)' : '48px' }">
@@ -543,13 +608,13 @@
             </table>
         </div>
 
-        <!-- Pie: subir (el contador va en el encabezado «Archivo») -->
-        <div v-if="!readonly" class="tp-grid__foot">
+        <!-- Pie: subir, con al menos un documento (sin ninguno, la acción va en el vacío) -->
+        <div v-if="!readonly && documents.length" class="tp-grid__foot">
             <button type="button" class="tp-grid__foot-btn" :disabled="disabled" :title="hint" @click="pick">
                 <i class="ri-add-line"></i> Subir archivos
             </button>
-            <input ref="input" type="file" class="d-none" multiple :accept="accept || undefined" @change="onFileChange">
         </div>
+        <input v-if="!readonly" ref="input" type="file" class="d-none" multiple :accept="accept || undefined" @change="onFileChange">
 
         <!-- Al arrastrar archivos sobre la grilla -->
         <div v-if="dragging" class="attachments-grid__overlay" aria-hidden="true">
@@ -560,8 +625,12 @@
 </template>
 
 <style scoped>
+/* Ocupa el alto que le dé su contenedor (en `tabs`, toda la tarjeta). */
 .attachments-grid {
     position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
 }
 
 .attachments-grid__filters {
@@ -652,11 +721,13 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
 }
 
-/* Vacío: la grilla es la zona de carga. */
+/* Vacío: la grilla es la zona de carga, centrada en el alto disponible. */
 .attachments-grid__empty {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     padding: 2rem 1rem;
     text-align: center;
     color: var(--vz-secondary-color);

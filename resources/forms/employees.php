@@ -32,6 +32,7 @@ return [
         ['code' => 'accountNumber', 'name' => 'Número Cuenta', 'section' => 'entities'],
         ['code' => 'epsId', 'name' => 'EPS', 'section' => 'entities'],
         ['code' => 'arlId', 'name' => 'ARL', 'section' => 'entities'],
+        ['code' => 'affiliationDateArl', 'name' => 'Fecha Afiliación ARL', 'section' => 'entities'],
         ['code' => 'levelArl', 'name' => 'Nivel ARL', 'section' => 'entities'],
         ['code' => 'afpId', 'name' => 'AFP', 'section' => 'entities'],
         ['code' => 'ccfId', 'name' => 'CCF', 'section' => 'entities'],

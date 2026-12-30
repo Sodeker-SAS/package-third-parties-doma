@@ -18,14 +18,29 @@ eventos. Para llevar los botones arriba, cada app los pasa al slot `actions`.
   errores, amarilla con pendientes) y un visto verde en las obligatorias completas. A la
   derecha, la sección abierta con su título y un pie con lo que falta en ella y Anterior /
   Siguiente, que recorren todas las secciones. La variante `sheet` y la ficha no cambian.
+- **Ficha (`ThirdPartyDetail`)**: el mismo diseño del formulario. Columna lateral fija con el
+  perfil (foto con su estado en la píldora, nombre, identificación, tipos), el menú de
+  secciones y la firma (solo para ver, con Fancybox); a la derecha la sección abierta con su
+  título, los botones de la página (slot `actions`) y Anterior / Siguiente. Correos,
+  responsabilidades, actividades, condiciones, perfiles municipales, historial, entidades y
+  familiares van en grillas como las del formulario. Mismos props; `extraTabs` va en un grupo
+  «Más» y `showTab()` acepta los nombres anteriores. `EmployeeExtensionDetail` recibe
+  `section` (sin él pinta todo, como antes) y `ThirdPartyFormHeader`, `readonly`.
 - **Slot `actions`**: los botones de la página (Cancelar, Guardar) van arriba, a la derecha
   del título de la sección, que queda fijo al desplazarse. Opcional: sin él, la página sigue
   poniendo sus botones donde quiera.
 - Una sección de extensión puede declarar `required: true` (Datos Personales del
   colaborador) para llevar el visto de completa.
 - **Foto y firma**: el clic en ellas las abre en grande con Fancybox, como los adjuntos de
-  Iris; la firma se cambia con «Cambiar», debajo. Bajo el nombre va solo el número de
+  Iris; la firma tiene debajo los botones «Cambiar» y «Quitar» (neutros; al pasar el mouse toman el color de su acción). Bajo el nombre va solo el número de
   identificación, y sin nombre se ve «—».
+- **Adjuntos vacíos**: en `tabs` la zona de carga ocupa toda la tarjeta, con el texto
+  centrado a lo alto y a lo ancho.
+  Con documentos, la lista crece hasta el borde de la tarjeta y desde ahí se desplaza, con la
+  cabecera fija y «Subir archivos» siempre a la vista; los que se suben se llevan a la vista.
+- **Familiares vacío**: igual que Adjuntos, «Sin familiares registrados» y «Agregar familiar»
+  quedan centrados en toda la tarjeta.
+  Con familiares, la lista se desplaza al llegar al borde de la tarjeta, como la de Adjuntos.
 
 - **Correos (`ThirdPartyEmailsField`)**: grilla como las de la ficha del empleado en Iris
   (cabecera con título y contador, «Agregar correo» al pie; columnas Correo electrónico, Categorías
@@ -44,6 +59,55 @@ eventos. Para llevar los botones arriba, cada app los pasa al slot `actions`.
   `attachmentMaxSizeMb` y `attachmentHint`.
 - Los estilos de la grilla viven en `resources/components/grid.css`, compartido por
   correos y documentos.
+
+- **Correo Nómina del colaborador**: usa el mismo buscador que los correos de Contacto (elige
+  uno existente o crea uno nuevo) si la app pasa `urls.emails` a la extensión; sin esa ruta,
+  sigue el campo de texto. La sugerencia y el avatar de los correos viven en
+  `utils/thirdPartyEmails.js`.
+- `DateField` marca en rojo el input visible (el `altInput` de flatpickr) cuando `invalid`
+  cambia después de montarse.
+
+- **Tipos tercero del perfil (`ThirdPartyTypesPicker`)**: las etiquetas van en una sola fila
+  junto a «+ Tipo»; las que no caben se agrupan en «··· +N», que abre un recuadro con ellas
+  (cada una con su X). El selector de tipos ya no queda tapado por la tarjeta de la sección.
+
+- **Formulario Colaborador**: nuevo campo de catálogo `affiliationDateArl` (Fecha Afiliación
+  ARL). El tipo tercero puede marcarlo obligatorio; el formulario lo pide con asterisco y borde
+  rojo, y cuenta en los pendientes de Entidades.
+
+- **Entidades del colaborador**: la tabla de seguridad social (EPS, AFP, CCF, Cesantías) usa la
+  misma grilla que correos y documentos, a ras de la tarjeta. `grid.css` ahora también ajusta
+  el buscador de terceros (`AutocompleteInput`) y `DateField` dentro de la celda.
+
+- **Familiares del colaborador**: lista en la misma grilla (familiar, parentesco y teléfono) con
+  «+ Agregar familiar» al pie. Al hacer clic en uno se consulta en un modal de Bootstrap con todos
+  sus datos y desde ahí se edita; crear y editar exigen identificación, nombre y parentesco.
+
+- **Estado del tercero (`tabs`)**: sale de Identificación y pasa a una píldora sobre el borde
+  inferior de la foto («Activo» en verde, «Inactivo» en gris), que se toca para cambiarlo; la
+  cámara pasa a la esquina superior derecha. `ThirdPartyFormHeader`
+  recibe `status` y `statusDisabled` y emite `update:status`. La variante `sheet` conserva su
+  interruptor.
+- **Altura del formulario**: en escritorio, la columna del perfil y la sección miden lo que queda
+  de pantalla desde donde empieza el formulario (se mide al montar y al cambiar la ventana, con
+  mínimo de 22rem): todo se ve sin desplazarse y el pie queda siempre abajo.
+- **Textos de Identificación**: etiquetas en tipo oración («Tipo de identificación», «Lugar de
+  expedición»…) y sin los «Ingrese …» que repetían la etiqueta (prueba antes de llevarlo al
+  resto del formulario).
+
+- **Ubicación**: con Departamento y Ciudad deshabilitados, una línea dice por qué (falta el país,
+  o el país no es Colombia).
+- **Avance del formulario**: en la cabecera de la sección, el porcentaje de campos obligatorios
+  llenos en todo el formulario (los que aplican según tipo de identificación, país y tipos de
+  tercero), con una barra. Ocupa el lugar del botón de guardar: el slot `actions` recibe
+  `complete` (y `completion`) para que la página muestre su botón solo al completar; al llegar al
+  100% la barra se va.
+- **Perfil vacío**: prop `newRecordLabel` (por defecto «Nuevo tercero») para el nombre mientras no
+  se ha escrito ninguno; Iris pasa «Nuevo colaborador».
+
+- **Correos**: en una tarjeta de alto fijo (formulario `tabs`), la tabla crece hasta el borde de
+  la tarjeta y desde ahí se desplaza por dentro; sin alto fijo, sigue el límite de 8 filas.
+- Nombres y apellidos con texto de ayuda de ejemplo («Ej. Juan», «Ej. Pérez»…).
 
 ### Dependencias
 
